@@ -1,6 +1,6 @@
 # Biotech Pipeline Radar
 
-[![Tests](https://github.com/YOUR-USERNAME/biotech-pipeline-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR-USERNAME/biotech-pipeline-radar/actions/workflows/tests.yml)
+[![Tests](https://github.com/cox4hm/biotech-pipeline-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/cox4hm/biotech-pipeline-radar/actions/workflows/tests.yml)
 
 **Where are new medicines being tested right now, and which are closest to reaching patients?**
 
@@ -57,7 +57,7 @@ flowchart LR
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux).
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/biotech-pipeline-radar.git
+git clone https://github.com/cox4hm/biotech-pipeline-radar.git
 cd biotech-pipeline-radar
 docker compose up -d --build
 ```
@@ -74,7 +74,7 @@ before starting.
 ### Ubuntu without Docker
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/biotech-pipeline-radar.git
+git clone https://github.com/cox4hm/biotech-pipeline-radar.git
 cd biotech-pipeline-radar
 bash deploy/setup_ubuntu.sh
 ```
@@ -159,7 +159,9 @@ new this year, company-run, patients) are one click away. A trial for two diseas
   views, overall and per treatment type, in a single pass (a `LATERAL` join puts each study in every view it
   belongs to, and `GROUPING SETS` produces the overall and per-type rows), so switching views, rankings and
   filters is instant. The `in_scope()` function defines the views in one place.
-  `condition_category` picks each disease's main area of medicine. The loader refreshes both after each update.
+  `condition_category` picks each disease's main area of medicine: the first area, in a fixed priority order, that
+  at least half of its trials fall under (so lung cancer is Cancer rather than Lungs). The loader refreshes both
+  after each update.
 - **Triggers** (`02_functions.sql`) turn daily snapshots into a history. ClinicalTrials.gov only shows each trial's
   *current* phase and status; comparing each update with the stored row is how the project knows a trial moved
   to Phase 3 last Tuesday. Only notable changes are logged, so the feed isn't flooded by routine edits.
@@ -173,8 +175,16 @@ new this year, company-run, patients) are one click away. A trial for two diseas
 - **Partial dates** (`2027-06`) are stored as the first of the month.
 - **Stale records:** many trials are never updated after the expected finish date. "Closest to patients" shows
   upcoming dates first and marks long-passed ones **overdue** instead of hiding them.
-- **API changes:** if ClinicalTrials.gov ever rejects the field list or phase filter, the loader retries a simpler
-  query and filters locally (unit-tested in `tests/test_sources.py`).
+- **Areas of medicine** come from the MeSH disease hierarchy. ClinicalTrials.gov lists every broader term above
+  a study's diseases (lung cancer sits under *Neoplasms* and *Respiratory Tract Diseases*), and
+  `sources.CATEGORY_TERMS` maps the top of that tree to 17 plain-English areas.
+- **APIs change without telling you.** The first version used ClinicalTrials.gov's ready-made topic groups. On the
+  first full load of real data, every disease came back "Other": the API had stopped sending that field and
+  quietly ignored the request for it, with no error. I traced it by querying the API directly, switched to the
+  MeSH ancestors, and added a check that compares the result with what was expected. If most studies with a
+  disease come back without an area, the update logs a warning and records it in the run history on the admin
+  page. If the API rejects the field list or phase filter outright, the loader retries a simpler query and
+  filters locally. Both paths are unit-tested in `tests/test_sources.py`.
 
 ### Visual design
 
@@ -212,7 +222,7 @@ pip install -r requirements.txt
 python -m pytest -q tests
 ```
 
-The unit tests cover API parsing, treatment-type rules, date handling, the API fallback and page streaming. They
+The unit tests cover API parsing, areas of medicine (including a check that the Python and SQL priority orders match), treatment-type rules, date handling, the API fallback, the missing-field check and page streaming. They
 need no network or database, and they run automatically on every push through GitHub Actions
 (`.github/workflows/tests.yml`).
 

@@ -170,7 +170,6 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 48px); }
 .dname { min-width: 0; }
 .dname b { display: block; font-weight: 650; font-size: .975rem; line-height: 1.3; }
 .dname small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; margin-top: 2px; }
-.rare { font-size: .72rem; font-weight: 650; color: var(--ink-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .heat { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); gap: 2px; }
 .heat-labels span { white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .cell.extra { border-radius: 4px; }

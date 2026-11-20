@@ -20,7 +20,7 @@ STEPS = ["trials", "shortages", "recalls"]
 
 TRIAL_COLS = ["nct_id", "title", "acronym", "status", "study_type", "phase", "phase_rank", "start_date",
               "primary_completion_date", "completion_date", "first_posted", "last_update", "enrollment",
-              "sponsor", "sponsor_class", "intervention_types", "interventions", "conditions", "branches",
+              "sponsor", "sponsor_class", "intervention_types", "interventions", "conditions", "categories",
               "modality", "has_results"]
 TRIAL_UPSERT = (
     f"INSERT INTO trials ({', '.join(TRIAL_COLS)}) VALUES %s "
@@ -103,7 +103,11 @@ def step_trials(s, today, ctx):
     years = int(s["ended_years"])
     window_start = today - timedelta(days=365 * years)
     mode = choose_mode(s)
-    counts = {"saved": 0, "dropped": 0}
+    counts = {"saved": 0, "dropped": 0, "with_disease": 0, "with_category": 0}
+
+    def tally(page):
+        counts["with_disease"] += sum(1 for t in page if t["meshes"])
+        counts["with_category"] += sum(1 for t in page if t["categories"])
 
     def keep_tracked(page):
         """Incremental pages contain every status: keep the ones we track, delete the rest."""
@@ -111,9 +115,11 @@ def step_trials(s, today, ctx):
         drop = [t["nct_id"] for t in page if t["status"] not in sources.TRACKED_STATUSES]
         if drop:
             counts["dropped"] += db.execute("DELETE FROM trials WHERE nct_id = ANY(%s)", (drop,))
+        tally(keep)
         counts["saved"] += save_studies(keep)
 
     def keep_all(page):
+        tally(page)
         counts["saved"] += save_studies(page)
 
     if mode == "quick":
@@ -146,7 +152,21 @@ def step_trials(s, today, ctx):
     db.execute("UPDATE fetch_runs SET mode = %s WHERE id = %s", (mode, ctx["run_id"]))
     refresh_rankings()
     log.info("trials (%s): %d saved, %d removed", mode, counts["saved"], counts["dropped"])
+    check = category_check(counts["with_disease"], counts["with_category"])
+    if check:
+        log.warning(check)
+        ctx.setdefault("warnings", []).append(check)
     return counts["saved"]
+
+
+def category_check(with_disease, with_category):
+    """APIs can drop a field without any error (ClinicalTrials.gov did exactly that with its topic
+    groups), so check the result instead of trusting the request: almost every study with a
+    disease should land in some area of medicine."""
+    if with_disease >= 500 and with_category < 0.5 * with_disease:
+        return (f"data check: only {with_category:,} of {with_disease:,} studies with a disease got an area "
+                "of medicine; ClinicalTrials.gov may have changed the ancestor field (see sources.CATEGORY_TERMS)")
+    return None
 
 
 def refresh_rankings():
@@ -197,7 +217,7 @@ def run(steps=None, source="manual", today=None):
     status = "ok" if not failures else ("failed" if len(failures) == len(steps) else "partial")
     db.execute(
         "UPDATE fetch_runs SET finished_at = now(), status = %s, rows_written = %s, message = %s WHERE id = %s",
-        (status, written, "; ".join(failures)[:2000] or None, run_id))
+        (status, written, "; ".join(failures + ctx.get("warnings", []))[:2000] or None, run_id))
     result = {"run_id": run_id, "status": status, "rows": written, "failed": len(failures)}
     log.info("done: %s", result)
     return result

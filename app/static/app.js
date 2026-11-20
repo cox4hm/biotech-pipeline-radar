@@ -31,15 +31,11 @@ const METRICS = {
   patients: { head: () => "Patients planned", title: () => "the most patients being enrolled", col: "patients" },
 };
 const cols = () => COLUMNS.slice(0, SCOPES[state.scope].cols);
-// ClinicalTrials.gov topic groups -> short name and a fixed categorical slot (color follows the group)
+// Areas of medicine (names come from sources.CATEGORY_TERMS). The eight largest get a fixed
+// color; the rest share a neutral one and always carry their name.
 const CATS = [
-  [/Cancer/i, "Cancer", "--k1"], [/Behavior|Mental/i, "Mental health", "--k2"], [/Immune/i, "Immune system", "--k3"],
-  [/Nutritional|Metabolic/i, "Metabolism", "--k4"], [/Respiratory/i, "Lungs", "--k5"], [/Infection/i, "Infections", "--k6"],
-  [/Nervous/i, "Brain and nerves", "--k7"], [/Heart/i, "Heart and blood", "--k8"],
-  [/Digestive/i, "Digestive system", null], [/Skin/i, "Skin", null], [/Muscle|Bone/i, "Muscles and bones", null],
-  [/Eye/i, "Eyes", null], [/Urinary|Pregnancy/i, "Kidneys and reproduction", null], [/Gland|Hormone/i, "Hormones", null],
-  [/Blood and Lymph/i, "Blood and lymph", null], [/Wound|Injur/i, "Injuries", null], [/Ear, Nose|Throat/i, "Ear, nose and throat", null],
-  [/Mouth|Tooth/i, "Mouth and teeth", null],
+  ["Cancer", "--k1"], ["Mental health", "--k2"], ["Immune system", "--k3"], ["Metabolism", "--k4"],
+  ["Lungs", "--k5"], ["Infections", "--k6"], ["Brain and nerves", "--k7"], ["Heart and blood", "--k8"],
 ];
 const NICE = {
   "Neoplasms": "Cancer, type not specified",
@@ -70,12 +66,15 @@ function friendly(term) {
   return name.replace(/\bNeoplasms\b/g, "Cancer");
 }
 function cat(name) {
-  const hit = CATS.find(([re]) => re.test(name || ""));
-  return hit ? { short: hit[1], color: hit[2] ? `var(${hit[2]})` : "var(--k-other)" }
-             : { short: name && name !== "Other" ? name : "Other", color: "var(--k-other)" };
+  const hit = CATS.find(([n]) => n === name);
+  return { short: name || "Other", color: hit ? `var(${hit[1]})` : "var(--k-other)" };
 }
 function shortDate(iso) {
   if (!iso) return "–";
+  if (iso.length > 10) {            // a timestamp: show the day in the reader's own time zone
+    const d = new Date(iso);
+    if (!isNaN(d)) return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 }
@@ -253,12 +252,6 @@ function boardRow(r, rank, heatMax, metricMax, m) {
   nm.innerHTML = `<b></b><small><span class="dot" style="background:${info.color}"></span><span></span></small>`;
   nm.querySelector("b").textContent = name;
   nm.querySelector("small span:last-child").textContent = info.short;
-  if (r.rare) {
-    const t = document.createElement("span");
-    t.className = "rare"; t.textContent = "Rare";
-    t.title = "Most of its trials are tagged as a rare disease";
-    nm.querySelector("small").appendChild(t);
-  }
 
   const heat = document.createElement("span");
   heat.className = "heat"; heat.setAttribute("role", "cell");
@@ -316,8 +309,7 @@ function renderDisease(d) {
   const filtered = d.modality_filter !== "All";
   inner.innerHTML = `
     <div class="d-top">
-      <div class="d-cat"><span class="dot" style="background:${info.color}"></span><span>${esc(info.short)}</span>
-        ${d.rare ? '<span class="rare">Rare</span>' : ""}</div>
+      <div class="d-cat"><span class="dot" style="background:${info.color}"></span><span>${esc(info.short)}</span></div>
       <button class="close" type="button">Close</button>
     </div>
     <h2 class="d-name" id="d-name">${esc(name)}</h2>

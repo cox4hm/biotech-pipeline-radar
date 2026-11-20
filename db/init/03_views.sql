@@ -57,24 +57,29 @@ CREATE INDEX condition_stats_rank ON condition_stats (scope, modality, active DE
 -- Each disease's main topic group (the most common one across its trials),
 -- ignoring the catch-all groups ClinicalTrials.gov also attaches. Refreshed with condition_stats.
 CREATE MATERIALIZED VIEW condition_category AS
-WITH b AS (
-    SELECT c.mesh_id, br, count(*) AS n
+WITH totals AS (
+    SELECT mesh_id, count(*) AS n FROM trial_conditions GROUP BY mesh_id
+),
+shares AS (
+    SELECT c.mesh_id, cat, count(*)::numeric / max(tt.n) AS share
     FROM trial_conditions c
-    JOIN trials t USING (nct_id), unnest(t.branches) br
-    WHERE br NOT IN ('All Conditions', 'Rare Diseases', 'Symptoms and General Pathology')
-    GROUP BY c.mesh_id, br
-),
-top AS (
-    SELECT DISTINCT ON (mesh_id) mesh_id, br FROM b ORDER BY mesh_id, n DESC, br
-),
-rare AS (
-    SELECT c.mesh_id,
-           avg(CASE WHEN 'Rare Diseases' = ANY(t.branches) THEN 1 ELSE 0 END) AS rare_share
-    FROM trial_conditions c JOIN trials t USING (nct_id)
-    GROUP BY c.mesh_id
+    JOIN trials t USING (nct_id)
+    JOIN totals tt USING (mesh_id),
+    unnest(t.categories) cat
+    GROUP BY c.mesh_id, cat
 )
-SELECT rare.mesh_id, coalesce(top.br, 'Other') AS category, rare.rare_share >= 0.5 AS rare
-FROM rare LEFT JOIN top USING (mesh_id);
+-- A disease's area is the first area (in the order below, same as sources.CATEGORY_ORDER) that at
+-- least half of its trials fall under; if none reaches half, the most common one. Shares keep a
+-- disease studied alongside others (a lung-cancer trial that also lists anemia) from being pulled away.
+SELECT DISTINCT ON (mesh_id) mesh_id, cat AS category
+FROM shares
+ORDER BY mesh_id, (share >= 0.5) DESC,
+         CASE WHEN share >= 0.5 THEN array_position(ARRAY[
+             'Cancer', 'Infections', 'Brain and nerves', 'Mental health', 'Heart and blood', 'Metabolism',
+             'Lungs', 'Immune system', 'Digestive system', 'Kidneys and reproduction', 'Muscles and bones',
+             'Skin', 'Eyes', 'Ear, nose and throat', 'Mouth and teeth', 'Injuries',
+             'Birth and genetic conditions'], cat) END,
+         share DESC, cat;
 
 CREATE UNIQUE INDEX condition_category_key ON condition_category (mesh_id);
 

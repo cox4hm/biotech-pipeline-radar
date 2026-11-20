@@ -1,3 +1,5 @@
+import re
+from pathlib import Path
 """Unit tests for parsing (no network or database needed)."""
 from datetime import date
 
@@ -63,21 +65,37 @@ def test_modality_rules_run_in_order():
     assert sources.modality([], []) == "Other"
 
 
-def test_parse_study_reads_mesh_terms_and_topic_groups():
+def test_parse_study_reads_mesh_terms_and_areas_of_medicine():
     study = {"protocolSection": {
         "identificationModule": {"nctId": "NCT07654321", "briefTitle": "T"},
         "statusModule": {"overallStatus": "RECRUITING"},
         "designModule": {"phases": ["PHASE3"]}},
         "derivedSection": {"conditionBrowseModule": {
-            "meshes": [{"id": "D003550", "term": "Cystic Fibrosis"}, {"id": "D003550", "term": "Cystic Fibrosis"},
-                       {"term": "No id given"}],
-            "browseBranches": [{"abbrev": "BC08", "name": "Respiratory Tract (Lung and Bronchial) Diseases"},
-                               {"abbrev": "Rare", "name": "Rare Diseases"}]}}}
+            "meshes": [{"id": "D002289", "term": "Carcinoma, Non-Small-Cell Lung"},
+                       {"id": "D002289", "term": "Carcinoma, Non-Small-Cell Lung"}, {"term": "No id given"}],
+            # real shape: ClinicalTrials.gov sends ancestors, no longer browseBranches
+            "ancestors": [{"id": "D012142", "term": "Respiratory Tract Neoplasms"},
+                          {"id": "D009369", "term": "Neoplasms"},
+                          {"id": "D008171", "term": "Lung Diseases"},
+                          {"id": "D012140", "term": "Respiratory Tract Diseases"}]}}}
     t = sources.parse_study(study)
-    assert t["meshes"] == [{"mesh_id": "D003550", "term": "Cystic Fibrosis"},
+    assert t["meshes"] == [{"mesh_id": "D002289", "term": "Carcinoma, Non-Small-Cell Lung"},
                            {"mesh_id": "No id given", "term": "No id given"}]
-    assert t["branches"] == ["Rare Diseases", "Respiratory Tract (Lung and Bronchial) Diseases"]
+    assert t["categories"] == ["Cancer", "Lungs"]          # in priority order
     assert t["modality"] == "Other"
+
+
+def test_categories_from_mesh_terms():
+    assert sources.categories(["Neoplasms"]) == ["Cancer"]          # a top-level term is its own area
+    assert sources.categories(["Virus Diseases", "Respiratory Tract Diseases", "Infections"]) == ["Infections", "Lungs"]
+    assert sources.categories(["Endocrine System Diseases", "Metabolic Diseases"]) == ["Metabolism"]
+    assert sources.categories(["Signs and Symptoms", None, ""]) == []
+
+
+def test_category_order_matches_the_database_view():
+    sql = (Path(__file__).parent.parent / "db" / "init" / "03_views.sql").read_text()
+    listed = re.findall(r"'([^']+)'", sql[sql.index("array_position(ARRAY["):sql.index("], cat)")])
+    assert listed == sources.CATEGORY_ORDER
 
 
 def test_search_streams_pages_and_falls_back_when_the_api_rejects_fields(monkeypatch):
@@ -110,3 +128,9 @@ def test_search_reports_when_max_pages_cuts_it_short(monkeypatch):
     monkeypatch.setattr(sources, "get_json", fake_get)
     seen, complete = sources.search_trials(lambda page: None, max_pages=2)
     assert complete is False
+
+
+def test_category_check_flags_a_silently_missing_field():
+    assert loader.category_check(10_000, 0).startswith("data check")
+    assert loader.category_check(10_000, 9_000) is None
+    assert loader.category_check(100, 0) is None      # too small a sample to judge

@@ -64,7 +64,7 @@ TRIAL_FIELDS = ",".join([
     "StartDate", "PrimaryCompletionDate", "CompletionDate", "StudyFirstPostDate", "LastUpdatePostDate",
     "EnrollmentCount", "LeadSponsorName", "LeadSponsorClass",
     "InterventionType", "InterventionName", "Condition", "HasResults",
-    "ConditionMeshId", "ConditionMeshTerm", "ConditionBrowseBranchName",
+    "ConditionMeshId", "ConditionMeshTerm", "ConditionAncestorTerm",
 ])
 
 ACTIVE_STATUSES = ["RECRUITING", "NOT_YET_RECRUITING", "ACTIVE_NOT_RECRUITING", "ENROLLING_BY_INVITATION"]
@@ -158,12 +158,52 @@ def parse_study(study):
         "conditions": (ps.get("conditionsModule", {}).get("conditions") or [])[:12],
         "has_results": bool(study.get("hasResults")),
         "meshes": meshes,
-        "branches": sorted({b.get("name") for b in browse.get("browseBranches") or [] if b.get("name")}),
+        "categories": categories([m["term"] for m in meshes] +
+                                 [a.get("term") for a in browse.get("ancestors") or []]),
         "study_type": study_type,
         "modality": modality([i.get("type") for i in interventions if i.get("type")],
                              [i.get("name") or "" for i in interventions])
                     if study_type == "INTERVENTIONAL" else "Observational study",
     }
+
+
+# Area of medicine, worked out from the MeSH disease hierarchy. ClinicalTrials.gov lists every
+# broader term above a study's diseases ("ancestors"): lung cancer sits under Neoplasms and
+# under Respiratory Tract Diseases. These are the upper levels of MeSH's disease tree (C01-C26).
+# (ClinicalTrials.gov used to send ready-made topic groups too, but stopped; see the README.)
+CATEGORY_TERMS = {
+    "Cancer": ["Neoplasms"],
+    "Infections": ["Infections", "Bacterial Infections and Mycoses", "Bacterial Infections", "Mycoses",
+                   "Virus Diseases", "Parasitic Diseases", "Communicable Diseases"],
+    "Brain and nerves": ["Nervous System Diseases"],
+    "Mental health": ["Mental Disorders", "Behavior and Behavior Mechanisms", "Substance-Related Disorders"],
+    "Heart and blood": ["Cardiovascular Diseases", "Hemic and Lymphatic Diseases", "Hematologic Diseases"],
+    "Metabolism": ["Nutritional and Metabolic Diseases", "Metabolic Diseases", "Nutrition Disorders",
+                   "Endocrine System Diseases"],
+    "Lungs": ["Respiratory Tract Diseases"],
+    "Immune system": ["Immune System Diseases"],
+    "Digestive system": ["Digestive System Diseases"],
+    "Kidneys and reproduction": ["Urogenital Diseases", "Female Urogenital Diseases and Pregnancy Complications",
+                                 "Male Urogenital Diseases", "Pregnancy Complications", "Urologic Diseases",
+                                 "Kidney Diseases", "Genital Diseases"],
+    "Muscles and bones": ["Musculoskeletal Diseases"],
+    "Skin": ["Skin and Connective Tissue Diseases", "Skin Diseases"],
+    "Eyes": ["Eye Diseases"],
+    "Ear, nose and throat": ["Otorhinolaryngologic Diseases"],
+    "Mouth and teeth": ["Stomatognathic Diseases", "Mouth Diseases", "Tooth Diseases"],
+    "Injuries": ["Wounds and Injuries"],
+    "Birth and genetic conditions": ["Congenital, Hereditary, and Neonatal Diseases and Abnormalities"],
+}
+# When a disease belongs to several areas, the first one in this order wins (lung cancer is
+# Cancer, not Lungs; COVID-19 is Infections). The database uses the same order.
+CATEGORY_ORDER = list(CATEGORY_TERMS)
+_TERM_TO_CATEGORY = {t.lower(): c for c, terms in CATEGORY_TERMS.items() for t in terms}
+
+
+def categories(terms):
+    """Areas of medicine for a list of MeSH terms (a study's diseases plus their ancestors)."""
+    found = {_TERM_TO_CATEGORY[t.lower()] for t in terms if t and t.lower() in _TERM_TO_CATEGORY}
+    return [c for c in CATEGORY_ORDER if c in found]
 
 
 PIPELINE_FILTER = ("AREA[StudyType]INTERVENTIONAL AND (AREA[Phase]EARLY_PHASE1 OR AREA[Phase]PHASE1 "

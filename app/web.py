@@ -17,7 +17,7 @@ METRICS = {
 SCOPES = ("pipeline", "treatments", "all")
 STAT_COLS = """s.mesh_id, s.term, s.active, s.late, s.new_12m, s.industry, s.patients, s.completed_3y,
                s.stopped_3y, s.p_early1, s.p1, s.p1_2, s.p2, s.p2_3, s.p3, s.p4, s.p_na, s.p_obs,
-               coalesce(cat.category, 'Other') AS category, coalesce(cat.rare, false) AS rare"""
+               coalesce(cat.category, 'Other') AS category"""
 
 
 class JSONProvider(DefaultJSONProvider):

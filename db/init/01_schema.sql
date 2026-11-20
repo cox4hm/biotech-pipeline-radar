@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS trials (
     intervention_types       text[] NOT NULL DEFAULT '{}',
     interventions            text[] NOT NULL DEFAULT '{}',
     conditions               text[] NOT NULL DEFAULT '{}',   -- as the sponsor wrote them
-    branches                 text[] NOT NULL DEFAULT '{}',   -- ClinicalTrials.gov topic groups
+    categories               text[] NOT NULL DEFAULT '{}',   -- areas of medicine, from the MeSH hierarchy
     modality                 text NOT NULL DEFAULT 'Other',  -- kind of treatment (see sources.modality)
     has_results              boolean NOT NULL DEFAULT false,
     first_seen               timestamptz NOT NULL DEFAULT now(),
@@ -114,7 +114,14 @@ CREATE INDEX IF NOT EXISTS events_created_idx     ON events (created_at DESC);
 
 -- Upgrading from the first version of this project (watch areas): add the new
 -- columns and drop the old area tables. Harmless on a fresh database.
-ALTER TABLE trials ADD COLUMN IF NOT EXISTS branches text[] NOT NULL DEFAULT '{}';
+-- Version 2 stored ClinicalTrials.gov topic groups in "branches"; the API stopped sending them,
+-- so the column now holds areas of medicine worked out from MeSH (filled on the next full update).
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'trials' AND column_name = 'branches') THEN
+        ALTER TABLE trials RENAME COLUMN branches TO categories;
+    END IF;
+END $$;
+ALTER TABLE trials ADD COLUMN IF NOT EXISTS categories text[] NOT NULL DEFAULT '{}';
 ALTER TABLE trials ADD COLUMN IF NOT EXISTS modality text NOT NULL DEFAULT 'Other';
 ALTER TABLE trials ADD COLUMN IF NOT EXISTS study_type text NOT NULL DEFAULT 'INTERVENTIONAL';
 ALTER TABLE fetch_runs ADD COLUMN IF NOT EXISTS mode text;
