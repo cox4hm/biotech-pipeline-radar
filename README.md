@@ -1,6 +1,6 @@
 # Biotech Pipeline Radar
 
-[![Tests](https://github.com/cox4hm/biotech-pipeline-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/cox4hm/biotech-pipeline-radar/actions/workflows/tests.yml)
+[![Tests](https://github.com/YOUR-USERNAME/biotech-pipeline-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR-USERNAME/biotech-pipeline-radar/actions/workflows/tests.yml)
 
 **Where are new medicines being tested right now, and which are closest to reaching patients?**
 
@@ -57,7 +57,7 @@ flowchart LR
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux).
 
 ```bash
-git clone https://github.com/cox4hm/biotech-pipeline-radar.git
+git clone https://github.com/YOUR-USERNAME/biotech-pipeline-radar.git
 cd biotech-pipeline-radar
 docker compose up -d --build
 ```
@@ -74,7 +74,7 @@ before starting.
 ### Ubuntu without Docker
 
 ```bash
-git clone https://github.com/cox4hm/biotech-pipeline-radar.git
+git clone https://github.com/YOUR-USERNAME/biotech-pipeline-radar.git
 cd biotech-pipeline-radar
 bash deploy/setup_ubuntu.sh
 ```
