@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin sign-in: Biotech Pipeline Radar</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400..800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="site-head"><a class="wordmark" href="/">Biotech Pipeline Radar</a></header>
+<main style="max-width:440px; padding-top:56px">
+  <h2>Admin sign-in</h2>
+  {% if configured %}
+  <form method="post" style="margin-top:16px">
+    <label for="token" style="display:block; margin-bottom:6px; color:var(--ink-2)">Admin token (it's in your .env file)</label>
+    <input type="password" id="token" name="token" autocomplete="current-password" required
+           style="width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink)">
+    <p style="margin-top:12px"><button class="btn" type="submit">Sign in</button></p>
+  </form>
+  {% else %}
+  <p style="margin-top:12px">The admin page is off because no ADMIN_TOKEN is set in the .env file.</p>
+  {% endif %}
+</main>
+</body>
+</html>

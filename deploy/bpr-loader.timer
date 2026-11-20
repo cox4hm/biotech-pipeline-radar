@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Biotech Pipeline Radar loader every morning
+
+[Timer]
+# ClinicalTrials.gov and openFDA refresh daily. Run once each morning (US Eastern).
+OnCalendar=*-*-* 07:10:00 America/New_York
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

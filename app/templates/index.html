@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biotech Pipeline Radar</title>
+  <meta name="description" content="Where new medicines are being tested right now: the 50 diseases with the most clinical trials, what's closest to approval, and FDA drug shortages and recalls. Updated daily from public data.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%230b6e4f%22/%3E%3Crect x=%223%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22%23b7d3f6%22/%3E%3Crect x=%226.8%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22%235598e7%22/%3E%3Crect x=%2210.6%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22white%22/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400..800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<a class="skip" href="#explorer">Skip to the disease rankings</a>
+
+<header class="site-head">
+  <a class="wordmark" href="/">Biotech Pipeline Radar</a>
+  <nav aria-label="Sections">
+    <a href="#explorer">Diseases</a>
+    <a href="#treatments">Treatment types</a>
+    <a href="#supply">Medicine supply</a>
+    <a href="#changes">What changed</a>
+    <a href="#story">How it works</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-live="polite">
+    <h1 id="headline">Loading the latest clinical trials…</h1>
+    <p class="hero-sub" id="headline-sub"></p>
+    <p class="hero-meta" id="freshness"></p>
+  </section>
+
+  <!-- ------------------------------------------------------------ explorer -->
+  <section id="explorer" class="explorer" aria-labelledby="explorer-title">
+    <div class="explorer-top">
+      <div class="explorer-head">
+        <h2 id="explorer-title">The 50 diseases with the most active trials</h2>
+        <p id="explorer-desc">Each row is one disease. The colored cells show how many trials are underway at each
+          phase, from first-in-human safety studies on the left to large late-stage studies on the right. Select a
+          disease to see who's testing what.</p>
+      </div>
+      <div class="search">
+        <label for="search" class="visually-hidden">Find any disease</label>
+        <input id="search" type="search" placeholder="Find any disease" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-controls="search-results">
+        <ul id="search-results" role="listbox" hidden></ul>
+      </div>
+    </div>
+
+    <div class="controls" role="group" aria-label="Which studies to count">
+      <span class="ctl-label" id="scope-label">Count</span>
+      <div class="seg scope" role="radiogroup" aria-labelledby="scope-label" id="scope-seg">
+        <button type="button" role="radio" data-scope="pipeline" aria-checked="true">New medicines</button>
+        <button type="button" role="radio" data-scope="treatments" aria-checked="false">All treatment trials</button>
+        <button type="button" role="radio" data-scope="all" aria-checked="false">Every study</button>
+      </div>
+    </div>
+    <div class="controls" role="group" aria-label="Ranking options">
+      <span class="ctl-label" id="rank-label">Rank by</span>
+      <div class="seg" role="radiogroup" aria-labelledby="rank-label" id="metric-seg">
+        <button type="button" role="radio" data-metric="active" aria-checked="true">Active trials</button>
+        <button type="button" role="radio" data-metric="late" aria-checked="false">Late-stage</button>
+        <button type="button" role="radio" data-metric="new" aria-checked="false">New this year</button>
+        <button type="button" role="radio" data-metric="industry" aria-checked="false">Company-run</button>
+        <button type="button" role="radio" data-metric="patients" aria-checked="false">Patients</button>
+      </div>
+      <label class="select">
+        <span>Treatment type</span>
+        <select id="modality"><option value="All">All treatments</option></select>
+      </label>
+    </div>
+
+    <div class="chips" id="chips" role="group" aria-label="Filter by area of medicine"></div>
+
+    <div class="board" id="board" role="table" aria-label="Disease ranking">
+      <div class="board-row board-headrow" role="row">
+        <span role="columnheader" class="c-rank">Rank</span>
+        <span role="columnheader" class="c-name">Disease</span>
+        <span role="columnheader" class="c-heat">
+          <span class="heat-cap" id="heat-cap">Active trials by phase</span>
+          <span class="heat-labels" id="heat-labels"></span>
+        </span>
+        <span role="columnheader" class="c-metric" id="metric-head">Active trials</span>
+      </div>
+      <div id="board-body"></div>
+    </div>
+    <div class="heat-key" aria-hidden="true">
+      <span>Fewer trials</span><span class="ramp" id="ramp"></span><span>More trials</span>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ treatments -->
+  <section id="treatments" class="band">
+    <div class="band-label">
+      <h2>What kinds of treatments are being tested</h2>
+      <p>Active studies sorted by the kind of treatment they test, based on the treatment names and types sponsors
+        report, for the studies chosen above the rankings. Select a type to rank diseases by it.</p>
+    </div>
+    <div class="band-body"><div id="modality-bars" class="hbars"></div></div>
+  </section>
+
+  <!-- ------------------------------------------------------------ supply -->
+  <section id="supply" class="band">
+    <div class="band-label">
+      <h2>Medicine supply</h2>
+      <p>Approval isn't the end of the story. Factories have problems, a single supplier stops making an
+        ingredient, or demand jumps, and a medicine runs short. Unsafe or faulty batches are recalled.</p>
+    </div>
+    <div class="band-body supply-grid">
+      <div>
+        <h3>Drugs in shortage, by type of medicine</h3>
+        <div id="short-cats" class="hbars"></div>
+      </div>
+      <div>
+        <h3>Why they're short</h3>
+        <div id="short-reasons" class="hbars"></div>
+      </div>
+      <div class="span-2">
+        <h3>Most recently added shortages</h3>
+        <div class="table-wrap"><table id="tbl-shortages"></table></div>
+      </div>
+      <div class="span-2">
+        <h3>Drug recalls per month</h3>
+        <p class="note">Class I recalls are the most serious: using the product could cause serious harm or death.
+          Class II means temporary or reversible harm, and Class III means harm is unlikely. Hover a month for the split.</p>
+        <div id="chart-recalls" class="chart"></div>
+      </div>
+      <div class="span-2">
+        <h3>Latest Class I recalls</h3>
+        <div class="table-wrap"><table id="tbl-class1"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ changes -->
+  <section id="changes" class="band">
+    <div class="band-label">
+      <h2>What changed</h2>
+      <p>The database compares every daily update with the one before and logs notable moves: trials advancing to
+        a later phase, late-stage trials that finish or stop, new Phase 2 and 3 trials, results, and changes in
+        medicine supply.</p>
+    </div>
+    <div class="band-body"><ul class="feed" id="events"></ul></div>
+  </section>
+
+  <!-- ------------------------------------------------------------ story -->
+  <section id="story" class="band">
+    <div class="band-label">
+      <h2>How a new treatment reaches patients</h2>
+      <p>Seven steps from a lab idea to a medicine on the pharmacy shelf.</p>
+    </div>
+    <div class="band-body">
+      <ol class="track" id="story-track"></ol>
+      <div class="story-panel" id="story-body" aria-live="polite"></div>
+      <div class="story-nav">
+        <button class="btn quiet" id="story-prev" type="button">Previous step</button>
+        <button class="btn" id="story-next" type="button">Next step</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ about -->
+  <section id="about" class="band">
+    <div class="band-label"><h2>About the data</h2></div>
+    <div class="band-body about">
+      <p><strong>Clinical trials</strong> come from <a href="https://clinicaltrials.gov">ClinicalTrials.gov</a>,
+        run by the U.S. National Library of Medicine. The radar tracks every study listed there that is active
+        (recruiting, about to start, or running), plus studies that ended in the last three years.
+        <em>New medicines</em> counts treatment trials from Early Phase 1 to Phase 3. <em>All treatment trials</em>
+        adds Phase 4 studies of approved medicines and trials with no phase, such as devices, surgery and behavioral
+        programs. <em>Every study</em> adds observational studies, which follow patients without testing a treatment.</p>
+      <p><strong>Diseases</strong> use the standardized medical names (MeSH terms) that ClinicalTrials.gov assigns,
+        so "breast cancer" and "Breast Neoplasms" count as one disease. A trial for two diseases counts toward both,
+        and broad terms like "Neoplasms" (cancer, type not specified) appear when a trial enrolls several cancers.</p>
+      <p><strong>Treatment types</strong> are sorted from each trial's intervention names and types. That's an
+        approximation: an unusual drug name can land in the wrong group.</p>
+      <p><strong>Shortages and recalls</strong> come from <a href="https://open.fda.gov">openFDA</a>. Trial records
+        are written by sponsors and are sometimes out of date. This is an educational project, not medical advice.</p>
+      <p class="note" id="run-info"></p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <span>Built by Harper Cox with Python, PostgreSQL and Flask.</span>
+  <span>Data: ClinicalTrials.gov and openFDA.</span>
+  {% if portfolio_url %}<a href="{{ portfolio_url }}">More projects by Harper Cox</a>{% endif %}
+  {% if source_url %}<a href="{{ source_url }}">Source code</a>{% endif %}
+  <a href="/admin">Admin</a>
+</footer>
+
+<!-- disease profile -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-name" hidden>
+  <div class="drawer-inner" id="drawer-inner"></div>
+</aside>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="{{ url_for('static', filename='viz.js') }}"></script>
+<script src="{{ url_for('static', filename='story.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

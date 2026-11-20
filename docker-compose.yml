@@ -1,0 +1,37 @@
+# Alternative to setup_ubuntu.sh:  docker compose up -d   then open http://localhost:8002
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: biotech_radar
+      POSTGRES_USER: biotech
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-biotech}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://biotech:${DB_PASSWORD:-biotech}@db:5432/biotech_radar
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      PORTFOLIO_URL: ${PORTFOLIO_URL:-}
+      SOURCE_URL: ${SOURCE_URL:-}
+    ports:
+      - "8002:8002"
+    depends_on: [db]
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    command: ["python", "-m", "app.scheduler"]
+    environment:
+      DATABASE_URL: postgresql://biotech:${DB_PASSWORD:-biotech}@db:5432/biotech_radar
+      SCHEDULE_AT: ${SCHEDULE_AT:-07:10}
+      TZ: America/New_York
+    depends_on: [db]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

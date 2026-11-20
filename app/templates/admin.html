@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin: Biotech Pipeline Radar</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400..800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .admin label { display: block; font-size: .85rem; margin: 10px 0 4px; color: var(--ink-2); }
+    .admin input[type=text], .admin input[type=password] { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+    .admin form.inline { display: inline; }
+    .status-ok { color: var(--good); } .status-partial, .status-failed { color: var(--crit); }
+  </style>
+</head>
+<body>
+<header class="site-head">
+  <a class="wordmark" href="/">Biotech Pipeline Radar</a>
+  <form method="post" action="/admin/logout" class="inline"><button class="btn quiet" type="submit">Sign out</button></form>
+</header>
+<main class="admin">
+  <section class="band">
+    <div class="band-label"><h2>Pinned diseases</h2>
+      <p>Pinned diseases always appear under the top 50, even when they rank lower. Use the exact medical subject
+        heading shown at the top of a disease's profile, like <em>Cystic Fibrosis</em> or
+        <em>Pulmonary Disease, Chronic Obstructive</em>.</p></div>
+    <div class="band-body">
+      <table>
+        <thead><tr><th>Disease</th><th class="num">Active trials</th><th></th></tr></thead>
+        <tbody>
+        {% for p in pinned %}
+          <tr><td>{{ p.term }}</td><td class="num">{{ p.active if p.active is not none else 'not found' }}</td>
+            <td class="num"><form method="post" action="/admin/unpin" class="inline">
+              <input type="hidden" name="term" value="{{ p.term }}">
+              <button class="btn quiet" type="submit">Unpin</button></form></td></tr>
+        {% else %}
+          <tr><td colspan="3" class="empty">Nothing pinned.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" action="/admin/pin" style="margin-top:16px; max-width:420px">
+        <label for="term">Pin a disease</label>
+        <input type="text" id="term" name="term" required placeholder="Anemia, Sickle Cell">
+        <p style="margin-top:10px"><button class="btn" type="submit">Pin disease</button></p>
+      </form>
+    </div>
+  </section>
+  <section class="band">
+    <div class="band-label"><h2>Settings</h2><p>Changes apply at the next data update.</p></div>
+    <div class="band-body">
+      <form method="post" action="/admin/settings">
+        {% for s in settings %}
+          <label for="s-{{ s.key }}"><strong>{{ s.key }}</strong>: {{ s.description }}</label>
+          <input type="text" id="s-{{ s.key }}" name="setting:{{ s.key }}" value="{{ s.value }}">
+        {% endfor %}
+        <p style="margin-top:14px"><button class="btn" type="submit">Save settings</button></p>
+      </form>
+    </div>
+  </section>
+  <section class="band">
+    <div class="band-label"><h2>Recent data updates</h2></div>
+    <div class="band-body">
+      <table>
+        <thead><tr><th>Run</th><th>Started</th><th>Source</th><th>Status</th><th class="num">Records</th></tr></thead>
+        <tbody>
+        {% for r in runs %}
+          <tr><td>{{ r.id }}</td><td>{{ r.started_at.strftime('%Y-%m-%d %H:%M') if r.started_at.strftime is defined else r.started_at }}</td>
+            <td>{{ r.source }}</td><td class="status-{{ r.status }}">{{ r.status }}</td><td class="num">{{ r.rows_written }}</td></tr>
+          {% if r.message %}<tr><td></td><td colspan="4" class="note">{{ r.message }}</td></tr>{% endif %}
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>
