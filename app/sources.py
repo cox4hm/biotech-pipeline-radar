@@ -21,11 +21,13 @@ class ApiError(RuntimeError):
     pass
 
 
-def get_json(url, params, retries=4, not_found_ok=False):
+def get_json(url, params, retries=4, not_found_ok=False, pause=None, timeout=90):
+    """GET a JSON document, retrying on network errors and busy servers. The nightly loader pauses
+    between requests to be polite; the web app passes pause=0 so a visitor isn't kept waiting."""
     for attempt in range(1, retries + 1):
-        time.sleep(config.REQUEST_PAUSE_SECONDS)
+        time.sleep(config.REQUEST_PAUSE_SECONDS if pause is None else pause)
         try:
-            resp = _session.get(url, params=params, timeout=90)
+            resp = _session.get(url, params=params, timeout=timeout)
         except requests.RequestException as exc:
             if attempt == retries:
                 raise ApiError(f"{url}: {exc}") from exc
@@ -65,7 +67,11 @@ TRIAL_FIELDS = ",".join([
     "EnrollmentCount", "LeadSponsorName", "LeadSponsorClass",
     "InterventionType", "InterventionName", "Condition", "HasResults",
     "ConditionMeshId", "ConditionMeshTerm", "ConditionAncestorTerm",
+    "LocationStatus", "LocationState", "LocationCountry",
 ])
+
+# A site counts toward "recruiting in your state" unless it says it has stopped
+OPEN_SITE_STATUSES = {None, "", "RECRUITING", "NOT_YET_RECRUITING", "ENROLLING_BY_INVITATION", "AVAILABLE"}
 
 ACTIVE_STATUSES = ["RECRUITING", "NOT_YET_RECRUITING", "ACTIVE_NOT_RECRUITING", "ENROLLING_BY_INVITATION"]
 ENDED_STATUSES = ["COMPLETED", "TERMINATED", "WITHDRAWN", "SUSPENDED"]
@@ -138,6 +144,7 @@ def parse_study(study):
         if key and m.get("term") and key not in seen:
             seen.add(key)
             meshes.append({"mesh_id": key, "term": m["term"]})
+    locations = ps.get("contactsLocationsModule", {}).get("locations") or []
     return {
         "nct_id": nct,
         "title": ident.get("briefTitle") or nct,
@@ -157,6 +164,10 @@ def parse_study(study):
         "interventions": [i.get("name") for i in interventions if i.get("name")][:12],
         "conditions": (ps.get("conditionsModule", {}).get("conditions") or [])[:12],
         "has_results": bool(study.get("hasResults")),
+        "us_states": sorted({l["state"].strip() for l in locations
+                             if l.get("country") == "United States" and l.get("state")
+                             and l.get("status") in OPEN_SITE_STATUSES}),
+        "countries": sorted({l["country"].strip() for l in locations if l.get("country")}),
         "meshes": meshes,
         "categories": categories([m["term"] for m in meshes] +
                                  [a.get("term") for a in browse.get("ancestors") or []]),

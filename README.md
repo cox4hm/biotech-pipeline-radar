@@ -21,7 +21,20 @@ refreshed automatically every day and written so that anyone, not just scientist
   medicines, antibodies, vaccines, small-molecule drugs.
 - **Disease profiles:** phase mix, treatment types, top sponsors, the late-stage trials closest to an FDA
   decision, new trials, how recent trials ended, and related diseases.
-- **Search any disease**, pin the ones you follow, and share any view by link.
+- **A page for every trial**, written for patients and families:
+  - **In plain terms:** the sponsor's summary, plus what the trial's phase means.
+  - **The treatment and how it works:** each medicine's drug class and mechanism of action from its FDA label,
+    what it's already approved for, and a note when no US label exists yet.
+  - **Who can join:** ages, sex, the inclusion and exclusion criteria as readable lists, and who to contact.
+  - **Where:** every site grouped by state and country, with open sites in the visitor's state first.
+  - **How it works:** randomization, placebo and blinding in plain words, and what decides whether it worked.
+  - **Results:** each posted outcome explained from the trial's own numbers ("62.1% with Pembrolizumab, compared
+    with 50.3% with chemotherapy… statistically significant"), side-effect rates by group, and links to the
+    published papers.
+- **Find a trial to join:** every trial for a disease, filtered to recruiting now, a US state, a phase, or a drug
+  or sponsor name. Search any drug or trial number (NCT…) from the top of the page.
+- **Search any disease, drug or trial number**, pin the diseases you follow, and share any view, including a
+  single trial, by link.
 - **Medicine supply:** current FDA drug shortages by type and cause, and recalls by seriousness.
 - **What changed:** a daily feed of trials advancing, finishing or stopping, written by the database itself.
 
@@ -33,8 +46,9 @@ refreshed automatically every day and written so that anyone, not just scientist
 | **SQL and database design** | PostgreSQL with materialized views built in one pass using `LATERAL` joins and `GROUPING SETS`, triggers that record a history the source doesn't keep, bulk upserts, and an idempotent schema that upgrades older installs |
 | **Backend** | A small Flask JSON API with whitelisted query parameters, plus an admin page protected by a token |
 | **Data visualization** | Hand-built HTML/SVG charts with no chart library; a colorblind-safe palette checked with a validator; light and dark modes; keyboard navigation and screen-reader labels |
-| **Product thinking** | Plain-English copy, a 7-step explainer for non-scientists, and honest caveats on the page |
-| **Operations** | Docker Compose, systemd timers on Ubuntu, a self-catching-up scheduler, and unit tests running in GitHub Actions |
+| **Product thinking** | Plain-English copy, a 7-step explainer for non-scientists, trial pages written for patients and families, and honest caveats on the page |
+| **Explaining results** | A rules-based engine that turns posted outcome measures, statistical tests and adverse-event tables into plain sentences, and says when the data can't support a conclusion (no test reported, groups under 30 people) |
+| **Operations** | Docker Compose, systemd timers on Ubuntu, a self-catching-up scheduler, schema upgrades applied on start, HTTPS hosting on a cloud VM with Caddy, and unit tests running in GitHub Actions |
 | **Domain knowledge** | Clinical trial phases, MeSH disease vocabulary, FDA recall classes and shortage reporting |
 
 ## Architecture
@@ -67,6 +81,11 @@ minutes and the dashboard is usable right away, then the full download of every 
 background (10 to 30 minutes; watch it with `docker compose logs -f scheduler`). After that, a daily update
 downloads only what changed. To set an admin password, create a `.env` file with `ADMIN_TOKEN=something-long`
 before starting.
+
+### Put it online
+
+[docs/hosting.md](docs/hosting.md) walks through running it on a free Azure for Students virtual machine with
+HTTPS, so anyone with the link can use it.
 
 <details>
 <summary>Other ways to run it</summary>
@@ -126,6 +145,24 @@ openFDA API ────────────┘     3 steps,         tables,
 | `shortages` | openFDA `/drug/shortages.json` | The FDA drug shortage list |
 | `recalls` | openFDA `/drug/enforcement.json` | Drug recalls from the last 36 months |
 
+### Trial pages
+
+The nightly download keeps only what the rankings need, plus the US states and countries where each trial has
+sites (for the "near me" filter). When someone opens a trial, `app/details.py` fetches its full record from
+ClinicalTrials.gov (`/studies/{NCT}`), turns it into plain fields and saves the result in `trial_details`, so the
+next visitor gets it instantly. The saved copy is refreshed when ClinicalTrials.gov shows a newer update or it's
+a few days old, and served as-is if ClinicalTrials.gov is down. Fresh downloads are capped at 40 a minute to stay
+polite to the source.
+
+For each medicine, the app looks up its FDA label on openFDA (`/drug/label.json`) by name, brand names included,
+and saves the drug class, mechanism of action and approved uses in `drug_labels`. Development codes such as
+MK-3475 are skipped because labels never use them.
+
+`app/explain.py` turns posted results into sentences with fixed rules: what was measured, what each group got,
+whether the trial's own statistical test found a difference (p below 0.05), what a hazard ratio means, and the
+confidence interval. It says so when no test was reported or groups are small, and every number comes straight
+from the record. Side effects are summarized as serious-event rates by group and the most common other effects.
+
 ### Keeping a very large download fast
 
 Loading every study on ClinicalTrials.gov means hundreds of thousands of records, so the loader:
@@ -154,7 +191,9 @@ new this year, company-run, patients) are one click away. A trial for two diseas
 ### Database design
 
 - **Tables** (`db/init/01_schema.sql`): `trials`, `trial_conditions` (trial ↔ disease), `pinned_conditions`,
-  `shortages`, `recalls`, `events`, `settings`, `fetch_runs`.
+  `shortages`, `recalls`, `events`, `settings`, `fetch_runs`, plus `trial_details` and `drug_labels` (saved
+  copies of full trial records and FDA labels, stored as `jsonb`). The SQL files can be re-run safely, and the
+  scheduler applies them on start (`app/migrate.py`), so an existing install upgrades without losing data.
 - **Materialized views** (`03_views.sql`): `condition_stats` aggregates every disease for each of the three
   views, overall and per treatment type, in a single pass (a `LATERAL` join puts each study in every view it
   belongs to, and `GROUPING SETS` produces the overall and per-type rows), so switching views, rankings and

@@ -1,13 +1,14 @@
 """Flask web app: dashboard, JSON API and a small admin page."""
 import hmac
 import json
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from flask.json.provider import DefaultJSONProvider
 
-from . import config, db
+from . import config, db, details, sources
 from .sources import MODALITIES
 
 # What the explorer can rank by: URL value -> column in condition_stats
@@ -165,6 +166,61 @@ def condition(mesh_id, modality, scope):
     return head
 
 
+# ------------------------------------------------------------------ trial lists
+TRIAL_STATUS = {          # which trials to list: URL value -> SQL condition
+    "recruiting": "t.status = 'RECRUITING'",
+    "active": "is_active(t.status)",
+    "results": "t.has_results",
+    "all": "true",
+}
+TRIAL_PHASE = {
+    "any": "true",
+    "late": "t.phase_rank BETWEEN 2.5 AND 3",
+    "mid": "t.phase_rank BETWEEN 1.5 AND 2",
+    "early": "t.phase_rank <= 1",
+    "approved": "t.phase_rank = 4",
+}
+PER_PAGE = 20
+NCT = re.compile(r"^NCT\d{8}$")
+
+
+def trial_list(mesh_id, q, status, phase, us_state, page):
+    """One page of trials for a disease and/or a search word (drug, sponsor, title or NCT number),
+    plus how many match in each US state, for the "near me" menu."""
+    where = [TRIAL_STATUS.get(status, TRIAL_STATUS["active"]), TRIAL_PHASE.get(phase, "true")]
+    p = {"mesh": mesh_id, "q": f"%{q}%" if q else None, "qid": (q or "").upper(), "state": us_state,
+         "limit": PER_PAGE, "offset": (page - 1) * PER_PAGE}
+    if mesh_id:
+        where.append("EXISTS (SELECT 1 FROM trial_conditions c WHERE c.nct_id = t.nct_id AND c.mesh_id = %(mesh)s)")
+    if q:
+        where.append("""(t.nct_id = %(qid)s OR t.title ILIKE %(q)s OR t.acronym ILIKE %(q)s
+                         OR t.sponsor ILIKE %(q)s OR array_to_string(t.interventions, ' | ') ILIKE %(q)s)""")
+    base = " AND ".join(where)
+    in_state = " AND %(state)s = ANY(t.us_states)" if us_state else ""
+    rows = db.query(f"""
+        SELECT t.nct_id, t.title, t.acronym, t.status, status_label(t.status) AS status_label,
+               CASE WHEN t.study_type = 'INTERVENTIONAL' THEN phase_label(t.phase_rank)
+                    WHEN t.study_type = 'EXPANDED_ACCESS' THEN 'Expanded access'
+                    ELSE 'Observational' END AS phase_name,
+               t.study_type, t.sponsor, t.sponsor_class, t.interventions, t.modality, t.enrollment,
+               t.primary_completion_date, t.has_results, t.last_update, cardinality(t.us_states) AS n_states,
+               count(*) OVER () AS total
+        FROM trials t
+        WHERE {base}{in_state}
+        ORDER BY (t.status = 'RECRUITING') DESC, t.has_results DESC,
+                 CASE WHEN t.phase_rank = 4 THEN 2.2 ELSE t.phase_rank END DESC NULLS LAST,
+                 t.last_update DESC NULLS LAST, t.nct_id
+        LIMIT %(limit)s OFFSET %(offset)s""", p)
+    states = db.query(f"""
+        SELECT s AS state, count(*) AS trials FROM trials t, unnest(t.us_states) s
+        WHERE {base} GROUP BY s ORDER BY s""", p)
+    total = rows[0]["total"] if rows else 0
+    for r in rows:
+        r.pop("total", None)
+    return {"total": total, "page": page, "per_page": PER_PAGE, "trials": rows, "states": states,
+            "filters": {"mesh": mesh_id, "q": q, "status": status, "phase": phase, "state": us_state}}
+
+
 def _admin_ok():
     return bool(config.ADMIN_TOKEN) and session.get("admin") is True
 
@@ -203,6 +259,37 @@ def create_app():
             SELECT s.mesh_id, s.term, s.active FROM condition_stats s
             WHERE s.scope = %s AND s.modality = 'All' AND s.active > 0 AND s.term ILIKE %s
             ORDER BY s.active DESC LIMIT 10""", (_scope_arg(), f"%{q}%")))
+
+    @app.get("/api/trials")
+    def api_trials():
+        mesh = (request.args.get("mesh") or "").strip()[:20] or None
+        q = (request.args.get("q") or "").strip()[:80] or None
+        if not mesh and not (q and len(q) >= 2):
+            abort(400)
+        status = request.args.get("status", "active")
+        phase = request.args.get("phase", "any")
+        us_state = (request.args.get("state") or "").strip()[:40] or None
+        try:
+            page = max(1, min(500, int(request.args.get("page", 1))))
+        except ValueError:
+            page = 1
+        return jsonify(trial_list(mesh, q, status if status in TRIAL_STATUS else "active",
+                                  phase if phase in TRIAL_PHASE else "any", us_state, page))
+
+    @app.get("/api/trial/<nct_id>")
+    def api_trial(nct_id):
+        nct_id = nct_id.upper()
+        if not NCT.match(nct_id):
+            abort(404)
+        try:
+            data = details.get(nct_id)
+        except details.Busy:
+            return jsonify({"error": "Lots of people are opening trials right now. Try again in a minute."}), 503
+        except sources.ApiError:
+            return jsonify({"error": "ClinicalTrials.gov didn't answer just now. Try again in a minute."}), 502
+        if not data:
+            abort(404)
+        return jsonify(data)
 
     @app.get("/health")
     def health():

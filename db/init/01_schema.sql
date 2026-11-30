@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS trials (
     categories               text[] NOT NULL DEFAULT '{}',   -- areas of medicine, from the MeSH hierarchy
     modality                 text NOT NULL DEFAULT 'Other',  -- kind of treatment (see sources.modality)
     has_results              boolean NOT NULL DEFAULT false,
+    us_states                text[] NOT NULL DEFAULT '{}',   -- US states with a site that's recruiting or about to
+    countries                text[] NOT NULL DEFAULT '{}',   -- every country with a site
     first_seen               timestamptz NOT NULL DEFAULT now(),
     last_seen                timestamptz NOT NULL DEFAULT now()
 );
@@ -125,4 +127,28 @@ ALTER TABLE trials ADD COLUMN IF NOT EXISTS categories text[] NOT NULL DEFAULT '
 ALTER TABLE trials ADD COLUMN IF NOT EXISTS modality text NOT NULL DEFAULT 'Other';
 ALTER TABLE trials ADD COLUMN IF NOT EXISTS study_type text NOT NULL DEFAULT 'INTERVENTIONAL';
 ALTER TABLE fetch_runs ADD COLUMN IF NOT EXISTS mode text;
+-- Version 4: trial sites, and saved copies of full trial records and FDA drug labels
+ALTER TABLE trials ADD COLUMN IF NOT EXISTS us_states text[] NOT NULL DEFAULT '{}';
+ALTER TABLE trials ADD COLUMN IF NOT EXISTS countries text[] NOT NULL DEFAULT '{}';
 DROP TABLE IF EXISTS trial_areas, watch_areas CASCADE;
+
+-- Full trial records (summary, design, who can join, sites, results), fetched from ClinicalTrials.gov
+-- the first time someone opens a trial and kept so the next visitor gets it instantly.
+-- Refreshed when ClinicalTrials.gov shows a newer update or the copy is a few days old.
+CREATE TABLE IF NOT EXISTS trial_details (
+    nct_id       text PRIMARY KEY CHECK (nct_id ~ '^NCT[0-9]{8}$'),
+    fetched_at   timestamptz NOT NULL DEFAULT now(),
+    last_update  date,
+    data         jsonb NOT NULL
+);
+
+-- What the FDA drug label says about a medicine: how it works, its drug class, what it's approved for.
+-- data is NULL when the FDA has no label under that name (usually: not approved in the US yet).
+CREATE TABLE IF NOT EXISTS drug_labels (
+    name        text PRIMARY KEY,
+    fetched_at  timestamptz NOT NULL DEFAULT now(),
+    data        jsonb
+);
+
+CREATE INDEX IF NOT EXISTS trials_us_states_idx ON trials USING gin (us_states);
+CREATE INDEX IF NOT EXISTS trials_has_results_idx ON trials (has_results) WHERE has_results;

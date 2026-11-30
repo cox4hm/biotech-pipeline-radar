@@ -3,7 +3,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from . import config, db, loader
+from . import config, db, loader, migrate
 
 log = logging.getLogger("scheduler")
 
@@ -25,13 +25,20 @@ def main():
             break
         except Exception:
             time.sleep(2)
+    try:
+        migrate.run()                        # new tables and columns for this version
+    except Exception:
+        log.exception("could not update the database schema; carrying on with the existing one")
     while True:
         # On a laptop the computer is often asleep or off at the scheduled time,
         # so also update whenever the last good update is more than 20 hours old.
         row = db.one("""SELECT extract(epoch FROM now() - max(finished_at)) / 3600 AS hours
                          FROM fetch_runs WHERE status IN ('ok', 'partial')""")
         hours = row["hours"] if row else None
-        if hours is None or float(hours) > 20:
+        if loader.sites_missing():
+            log.info("this version adds trial sites: re-downloading every study now")
+            loader.run(source="docker")
+        elif hours is None or float(hours) > 20:
             log.info("data is %s hours old: updating now", "unknown" if hours is None else round(float(hours)))
             loader.run(source="docker")
         if loader.needs_full_load():

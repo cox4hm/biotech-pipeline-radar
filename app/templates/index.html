@@ -42,8 +42,8 @@
           disease to see who's testing what.</p>
       </div>
       <div class="search">
-        <label for="search" class="visually-hidden">Find any disease</label>
-        <input id="search" type="search" placeholder="Find any disease" autocomplete="off"
+        <label for="search" class="visually-hidden">Find a disease, drug or trial number</label>
+        <input id="search" type="search" placeholder="Find a disease, drug or trial (NCT…)" autocomplete="off"
                role="combobox" aria-expanded="false" aria-controls="search-results">
         <ul id="search-results" role="listbox" hidden></ul>
       </div>
@@ -201,6 +201,7 @@
 
 <script src="{{ url_for('static', filename='viz.js') }}"></script>
 <script src="{{ url_for('static', filename='story.js') }}"></script>
+<script src="{{ url_for('static', filename='trials.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

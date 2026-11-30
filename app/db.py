@@ -6,6 +6,8 @@ import psycopg2.extras
 
 from . import config
 
+Json = psycopg2.extras.Json      # wrap a dict to store it in a jsonb column
+
 
 def connect():
     return psycopg2.connect(config.DATABASE_URL)

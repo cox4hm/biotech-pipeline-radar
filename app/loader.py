@@ -21,7 +21,7 @@ STEPS = ["trials", "shortages", "recalls"]
 TRIAL_COLS = ["nct_id", "title", "acronym", "status", "study_type", "phase", "phase_rank", "start_date",
               "primary_completion_date", "completion_date", "first_posted", "last_update", "enrollment",
               "sponsor", "sponsor_class", "intervention_types", "interventions", "conditions", "categories",
-              "modality", "has_results"]
+              "modality", "has_results", "us_states", "countries"]
 TRIAL_UPSERT = (
     f"INSERT INTO trials ({', '.join(TRIAL_COLS)}) VALUES %s "
     "ON CONFLICT (nct_id) DO UPDATE SET "
@@ -81,10 +81,24 @@ def choose_mode(s):
     any_run = db.one("SELECT count(*) AS n FROM fetch_runs WHERE mode IS NOT NULL AND status IN ('ok', 'partial')")
     if config.QUICK_START and not any_run["n"]:
         return "quick"
+    if any_run["n"] and sites_missing():
+        return "full"
     row = db.one("""SELECT max(started_at) IS NULL OR max(started_at) < now() - make_interval(days => %s) AS full
                     FROM fetch_runs WHERE mode = 'full' AND status IN ('ok', 'partial')""",
                  (int(s["full_refresh_days"]),))
     return "full" if row["full"] else "incremental"
+
+
+def sites_missing():
+    """True after upgrading from a version that didn't store trial sites. The next update then
+    re-downloads every study instead of waiting for the weekly refresh, so the "near me" filter
+    doesn't start out empty."""
+    row = db.one("""SELECT EXISTS (SELECT 1 FROM trials)
+                      AND NOT EXISTS (SELECT 1 FROM trials WHERE countries <> '{}')
+                      -- if a full download just ran and still found no sites, don't repeat it every hour
+                      AND NOT EXISTS (SELECT 1 FROM fetch_runs WHERE mode = 'full' AND status IN ('ok', 'partial')
+                                      AND started_at > now() - interval '2 days') AS missing""")
+    return bool(row and row["missing"])
 
 
 def needs_full_load():
@@ -103,11 +117,12 @@ def step_trials(s, today, ctx):
     years = int(s["ended_years"])
     window_start = today - timedelta(days=365 * years)
     mode = choose_mode(s)
-    counts = {"saved": 0, "dropped": 0, "with_disease": 0, "with_category": 0}
+    counts = {"saved": 0, "dropped": 0, "with_disease": 0, "with_category": 0, "with_sites": 0}
 
     def tally(page):
         counts["with_disease"] += sum(1 for t in page if t["meshes"])
         counts["with_category"] += sum(1 for t in page if t["categories"])
+        counts["with_sites"] += sum(1 for t in page if t["countries"])
 
     def keep_tracked(page):
         """Incremental pages contain every status: keep the ones we track, delete the rest."""
@@ -152,10 +167,11 @@ def step_trials(s, today, ctx):
     db.execute("UPDATE fetch_runs SET mode = %s WHERE id = %s", (mode, ctx["run_id"]))
     refresh_rankings()
     log.info("trials (%s): %d saved, %d removed", mode, counts["saved"], counts["dropped"])
-    check = category_check(counts["with_disease"], counts["with_category"])
-    if check:
-        log.warning(check)
-        ctx.setdefault("warnings", []).append(check)
+    for check in (category_check(counts["with_disease"], counts["with_category"]),
+                  site_check(counts["saved"], counts["with_sites"])):
+        if check:
+            log.warning(check)
+            ctx.setdefault("warnings", []).append(check)
     return counts["saved"]
 
 
@@ -166,6 +182,14 @@ def category_check(with_disease, with_category):
     if with_disease >= 500 and with_category < 0.5 * with_disease:
         return (f"data check: only {with_category:,} of {with_disease:,} studies with a disease got an area "
                 "of medicine; ClinicalTrials.gov may have changed the ancestor field (see sources.CATEGORY_TERMS)")
+    return None
+
+
+def site_check(saved, with_sites):
+    """Most studies list at least one site; if almost none came through, the location fields changed."""
+    if saved >= 1000 and with_sites < 0.3 * saved:
+        return (f"data check: only {with_sites:,} of {saved:,} studies came with a site location; "
+                "ClinicalTrials.gov may have changed the location fields (see sources.TRIAL_FIELDS)")
     return None
 
 

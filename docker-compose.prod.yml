@@ -1,0 +1,35 @@
+# Public server: adds HTTPS in front of the dashboard and sizes everything for a small (1 GB) machine.
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Needs SITE_ADDRESS, DB_PASSWORD and ADMIN_TOKEN in .env (see docs/hosting.md).
+services:
+  db:
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "work_mem=8MB", "-c", "max_connections=30"]
+
+  web:
+    # only Caddy talks to the app; nothing but ports 80 and 443 faces the internet
+    ports: !reset []
+    expose: ["8002"]
+    command: ["gunicorn", "--workers", "2", "--threads", "4", "--timeout", "60",
+              "--bind", "0.0.0.0:8002", "app.web:create_app()"]
+    environment:
+      OPENFDA_API_KEY: ${OPENFDA_API_KEY:-}
+
+  scheduler:
+    environment:
+      OPENFDA_API_KEY: ${OPENFDA_API_KEY:-}
+
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

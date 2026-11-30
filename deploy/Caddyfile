@@ -1,0 +1,12 @@
+# Public web address with automatic HTTPS (Caddy gets and renews the certificate itself).
+# SITE_ADDRESS comes from .env, for example biotech-radar.eastus.cloudapp.azure.com
+{$SITE_ADDRESS} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+	}
+	reverse_proxy web:8002
+}

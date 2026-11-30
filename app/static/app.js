@@ -52,7 +52,7 @@ const NICE = {
   "Non-alcoholic Fatty Liver Disease": "Fatty Liver Disease (NAFLD)",
 };
 
-const state = { scope: "pipeline", metric: "active", modality: "All", category: null, data: null, overview: null, open: null, lastFocus: null };
+const state = { scope: "pipeline", metric: "active", modality: "All", category: null, data: null, overview: null, open: null, trial: null, lastFocus: null };
 
 /* ------------------------------------------------------------ helpers */
 function esc(s) {
@@ -100,7 +100,9 @@ function readHash() {
   if (METRICS[p.get("rank")]) state.metric = p.get("rank");
   if (p.get("type")) state.modality = p.get("type");
   if (p.get("area")) state.category = p.get("area");
-  return p.get("disease");
+  if (p.get("disease")) state.open = p.get("disease");
+  const trial = (p.get("trial") || "").toUpperCase();
+  return { disease: p.get("disease"), trial: /^NCT\d{8}$/.test(trial) ? trial : null };
 }
 function writeHash() {
   const p = new URLSearchParams();
@@ -109,6 +111,7 @@ function writeHash() {
   if (state.modality !== "All") p.set("type", state.modality);
   if (state.category) p.set("area", state.category);
   if (state.open) p.set("disease", state.open);
+  if (state.trial) p.set("trial", state.trial);
   const h = p.toString();
   try { history.replaceState(null, "", h ? `#${h}` : location.pathname); } catch (e) { /* ignore */ }
 }
@@ -282,6 +285,8 @@ function boardRow(r, rank, heatMax, metricMax, m) {
 async function openDisease(mesh, from) {
   state.lastFocus = from || document.activeElement;
   state.open = mesh;
+  state.trial = null;
+  $("drawer").classList.remove("wide");
   document.querySelectorAll("#board-body .board-row").forEach((r) => r.classList.toggle("is-open", r.dataset.mesh === mesh));
   const drawer = $("drawer"), inner = $("drawer-inner");
   if (drawer.hidden) {
@@ -324,6 +329,13 @@ function renderDisease(d) {
       <div><b>${d.active ? Math.round((100 * d.industry) / d.active) : 0}%</b><span>run by companies</span></div>
       <div><b>${compact(d.patients)}</b><span>patients planned</span></div>
     </div>
+    <section class="d-sec find"><h3>Read about the trials</h3>
+      <p class="note">Open any trial to see what it's testing and how the treatment works, who can join and where, and any results.</p>
+      <div class="find-btns">
+        <button type="button" class="find-btn" data-find="recruiting"><b>Find a trial to join</b><span>Recruiting now, near you</span></button>
+        <button type="button" class="find-btn" data-find="results"><b>See results</b><span>Trials that posted outcomes</span></button>
+        <button type="button" class="find-btn" data-find="active"><b>Browse all active trials</b><span>Filter by phase or drug</span></button>
+      </div></section>
     <section class="d-sec"><h3>${d.scope === "all" ? "Active studies by phase and type" : "Active trials at each phase"}</h3><div class="hbars" id="d-phases"></div></section>
     ${filtered ? "" : `<section class="d-sec"><h3>Kinds of treatment being tested</h3><div class="hbars" id="d-mods"></div></section>`}
     <section class="d-sec"><h3>Who's running the trials</h3><div class="hbars" id="d-sponsors"></div></section>
@@ -355,7 +367,7 @@ function renderDisease(d) {
   $("d-finish").innerHTML = d.finish_line.length ? d.finish_line.map((t) => {
     const days = t.primary_completion_date ? (Date.now() - new Date(t.primary_completion_date)) / 864e5 : 0;
     const overdue = days > 90, passed = days > 0;
-    return `<div class="trial"><a href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.acronym || t.title)}</a>
+    return `<div class="trial"><a href="${esc(t.link)}" data-nct="${esc(t.nct_id)}">${esc(t.acronym || t.title)}</a>
       ${overdue ? '<span class="badge warn">Overdue</span>' : ""}
       <div class="meta">${esc((t.interventions || []).filter((x) => !/placebo/i.test(x)).slice(0, 2).join(", "))}${t.interventions && t.interventions.length ? ". " : ""}
         ${esc(t.phase_name)}, ${esc(t.sponsor || "")}${t.sponsor_class ? ` (${esc(sponsorKind(t.sponsor_class))})` : ""}.
@@ -363,7 +375,7 @@ function renderDisease(d) {
   }).join("") : `<p class="empty">No late-stage trials are underway.</p>`;
 
   $("d-new").innerHTML = d.newest.length ? d.newest.map((t) => `
-    <div class="trial"><a href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.acronym || t.title)}</a>
+    <div class="trial"><a href="${esc(t.link)}" data-nct="${esc(t.nct_id)}">${esc(t.acronym || t.title)}</a>
       <div class="meta">${esc(t.phase_name)}${t.modality === "Observational study" ? "" : ", " + esc(t.modality.toLowerCase())}, ${esc(t.sponsor || "")}. Posted ${esc(shortDate(t.first_posted))}.</div></div>`).join("")
     : `<p class="empty">None yet.</p>`;
 
@@ -382,15 +394,24 @@ function renderDisease(d) {
   }
   $("d-events").innerHTML = d.events.length ? d.events.map(eventHTML).join("")
     : `<li class="note">No notable changes recorded yet.</li>`;
+  inner.querySelectorAll("[data-find]").forEach((b) => b.addEventListener("click", () =>
+    Trials.openList({ mesh: d.mesh_id, term: d.term, status: b.dataset.find }, b)));
+  inner.querySelectorAll("a[data-nct]").forEach((a) => a.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;        // let people open the official page in a new tab
+    e.preventDefault();
+    Trials.openTrial(a.dataset.nct, { kind: "disease" }, a);
+  }));
   inner.querySelector(".close").focus();
   $("drawer").scrollTop = 0;
 }
 
 function closeDisease() {
   $("drawer").hidden = true;
+  $("drawer").classList.remove("wide");
   $("scrim").hidden = true;
   document.body.style.overflow = "";
   state.open = null;
+  state.trial = null;
   document.querySelectorAll("#board-body .board-row.is-open").forEach((r) => r.classList.remove("is-open"));
   writeHash();
   if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
@@ -401,26 +422,32 @@ function initSearch() {
   const input = $("search"), list = $("search-results");
   let timer, items = [], active = -1;
   const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
-  const choose = (i) => { const it = items[i]; if (!it) return; close(); input.value = ""; openDisease(it.mesh_id, input); };
+  const choose = (i) => {
+    const it = items[i]; if (!it) return;
+    const q = input.value.trim();
+    close(); input.value = "";
+    if (it.kind === "trial") Trials.openTrial(it.nct, null, input);
+    else if (it.kind === "trials") Trials.openList({ q, status: "active" }, input);
+    else openDisease(it.mesh_id, input);
+  };
   const paint = () => [...list.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === active)));
   input.addEventListener("input", () => {
     clearTimeout(timer);
     const q = input.value.trim();
     if (q.length < 2) return close();
     timer = setTimeout(async () => {
-      items = await getJSON(`/api/search?q=${encodeURIComponent(q)}&scope=${state.scope}`).catch(() => []);
+      const nct = q.toUpperCase().replace(/\s/g, "");
+      items = /^NCT\d{8}$/.test(nct) ? [{ kind: "trial", nct }]
+        : (await getJSON(`/api/search?q=${encodeURIComponent(q)}&scope=${state.scope}`).catch(() => []))
+            .slice(0, 8).concat([{ kind: "trials" }]);
       list.replaceChildren();
-      if (!items.length) {
-        const li = document.createElement("li");
-        li.textContent = "No disease with active studies matches.";
-        list.appendChild(li);
-      }
       items.forEach((it, i) => {
         const li = document.createElement("li");
         li.setAttribute("role", "option");
         li.innerHTML = `<span></span><span class="n"></span>`;
-        li.firstChild.textContent = friendly(it.term);
-        li.lastChild.textContent = `${num(it.active)} active`;
+        if (it.kind === "trial") { li.firstChild.textContent = `Open trial ${it.nct}`; li.classList.add("alt"); }
+        else if (it.kind === "trials") { li.firstChild.textContent = `Trials testing or mentioning “${q}”`; li.lastChild.textContent = "drugs, sponsors"; li.classList.add("alt"); }
+        else { li.firstChild.textContent = friendly(it.term); li.lastChild.textContent = `${num(it.active)} active`; }
         li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(i); });
         list.appendChild(li);
       });
@@ -507,7 +534,7 @@ function eventHTML(e) {
 
 /* ------------------------------------------------------------ start */
 async function main() {
-  const wantDisease = readHash();
+  const want = readHash();
   Story.init();
   initSearch();
   document.querySelectorAll("#metric-seg button").forEach((b) => b.addEventListener("click", () => {
@@ -558,7 +585,8 @@ async function main() {
   $("events").innerHTML = state.overview.events.length ? state.overview.events.map(eventHTML).join("")
     : `<li class="note">Nothing yet. Changes appear here from the second daily update on.</li>`;
   await loadExplorer();
-  if (wantDisease) openDisease(wantDisease);
+  if (want.trial) Trials.openTrial(want.trial, want.disease ? { kind: "disease" } : null);
+  else if (want.disease) openDisease(want.disease);
 
   let t;
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => renderSupply(state.overview), 200); });
