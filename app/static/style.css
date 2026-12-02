@@ -460,3 +460,66 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .t-source { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
 #search-results li.alt span:first-child { color: var(--brand); font-weight: 600; }
 .drawer .meta { color: var(--muted); font-size: .8rem; }
+
+/* ------------------------------------------------------------ company pipelines */
+.pipelines #pl-chips { margin-bottom: 8px; }
+#pl-out { transition: opacity .2s ease; }
+#pl-out.loading { opacity: .45; }
+.pl-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.pl-title h3 { font-size: 1.5rem; letter-spacing: -.01em; }
+.pl-kind { color: var(--muted); font-size: .9rem; }
+.pipelines .d-stats { grid-template-columns: repeat(4, 1fr); }
+.pl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; margin-top: 18px; }
+.pl-side h3 { font-size: .95rem; margin: 0 0 8px; }
+.pl-side .hbars + h3 { margin-top: 22px; }
+.pl-side .hb { grid-template-columns: minmax(90px, 130px) 1fr; }
+
+/* columns shared by the axis and every row: name | track | count */
+.pl-axis, .pl-btn { display: grid; grid-template-columns: minmax(150px, 280px) minmax(0, 1fr) 70px; gap: 16px; align-items: center; }
+.pl-axis { font-size: .78rem; color: var(--muted); padding: 0 8px 6px; border-bottom: 1px solid var(--line); }
+.pl-axis-ph { display: grid; grid-template-columns: repeat(3, 1fr); }
+.pl-axis-ph span { padding-left: 6px; }
+.pl-axis-n { text-align: right; }
+.pl-rows { list-style: none; margin: 0; padding: 0; }
+.pl-row { border-bottom: 1px solid var(--line-soft); }
+.pl-btn { width: 100%; font: inherit; text-align: left; background: none; border: 0; color: inherit; cursor: pointer;
+          padding: 9px 8px; border-radius: 8px; }
+.pl-btn:hover, .pl-btn[aria-expanded="true"] { background: var(--brand-wash); }
+.pl-name { min-width: 0; }
+.pl-name b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-name small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; line-height: 1.3; margin-top: 2px; }
+.pl-name small .dot { width: 7px; height: 7px; }
+.pl-track { position: relative; height: 22px; display: flex; align-items: center;
+            background: linear-gradient(to right, transparent calc(33.333% - 1px), var(--line) calc(33.333% - 1px), var(--line) 33.333%, transparent 33.333%,
+                                        transparent calc(66.666% - 1px), var(--line) calc(66.666% - 1px), var(--line) 66.666%, transparent 66.666%); }
+.pl-bar { display: block; height: 14px; border-radius: 0 7px 7px 0; background: var(--c, var(--bar)); width: 0;
+          transition: width .7s cubic-bezier(.2, .7, .2, 1); }
+.pl-ph { margin-left: 8px; font-size: .78rem; color: var(--ink-2); white-space: nowrap; }
+.pl-n { text-align: right; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-trials { list-style: none; margin: 0 0 10px; padding: 2px 8px 6px calc(min(280px, 40%) + 24px); }
+.pl-trials li { padding: 6px 0; font-size: .88rem; border-top: 1px dashed var(--line-soft); }
+.pl-trials li:first-child { border-top: 0; }
+.pl-trials a { font-weight: 600; }
+.pl-trials .meta { display: block; color: var(--muted); font-size: .78rem; }
+#pl-more { margin-top: 12px; }
+@media (max-width: 980px) { .pl-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .pl-axis { display: none; }
+  .pl-btn { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .pl-track { grid-column: 1 / -1; grid-row: 2; }
+  .pl-trials { padding-left: 8px; }
+  .pipelines .d-stats { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .pl-bar, #pl-out { transition: none; } }
+.pipelines .chip .n { background: none; border: 0; padding: 0; font-size: inherit; }
+
+/* how it's built */
+.howbuilt { margin-top: 28px; }
+.howbuilt h3 { margin-bottom: 12px; }
+.howbuilt ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.howbuilt li { position: relative; padding: 14px 18px 0 0; border-top: 3px solid var(--brand); font-size: .88rem; color: var(--ink-2); }
+.howbuilt li + li { padding-left: 18px; }
+.howbuilt li + li::before { content: ""; position: absolute; left: -7px; top: -9px; width: 12px; height: 12px; border-radius: 50%;
+                            background: var(--page); border: 3px solid var(--brand); }
+.howbuilt b { display: block; color: var(--ink); font-size: .98rem; margin-bottom: 4px; }
+@media (max-width: 760px) { .howbuilt ol { grid-template-columns: 1fr 1fr; gap: 18px 0; } }

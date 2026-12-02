@@ -6,6 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask.json.provider import DefaultJSONProvider
 
 from . import config, db, details, sources
@@ -221,12 +222,108 @@ def trial_list(mesh_id, q, status, phase, us_state, page):
             "filters": {"mesh": mesh_id, "q": q, "status": status, "phase": phase, "state": us_state}}
 
 
+# ------------------------------------------------------------------ company pipelines
+_PLACEBO = re.compile(r"placebo|standard of care|usual care|best supportive|saline|vehicle|sham|no intervention|"
+                      r"observation|control\b|comparator", re.I)
+_DOSE = re.compile(r"\(.*?\)|\[.*?\]|\b\d+(\.\d+)?\s*(mg|mcg|µg|ug|g|ml|mg/kg|iu|units?)\b.*$", re.I)
+
+
+def program_name(interventions):
+    """The medicine a trial is about: its first intervention that isn't a placebo or a comparison,
+    without doses or bracketed codes. ("Pembrolizumab (MK-3475) 200 mg" -> "Pembrolizumab")."""
+    for raw in interventions or []:
+        if _PLACEBO.search(raw or ""):
+            continue
+        name = _DOSE.sub("", raw).strip(" ,;:-")
+        if len(name) >= 2:
+            return name
+    return None
+
+
+def sponsor_search(q):
+    return db.query("""
+        SELECT sponsor, max(sponsor_class) AS sponsor_class, count(*) AS trials
+        FROM trials
+        WHERE is_active(status) AND in_scope('pipeline', study_type, phase_rank) AND sponsor ILIKE %s
+        GROUP BY sponsor ORDER BY (max(sponsor_class) = 'INDUSTRY') DESC, count(*) DESC LIMIT 10""", (f"%{q}%",))
+
+
+def top_sponsors(limit=12):
+    return db.query("""
+        SELECT sponsor, count(*) AS trials, count(*) FILTER (WHERE phase_rank >= 2.5) AS late
+        FROM trials
+        WHERE is_active(status) AND in_scope('pipeline', study_type, phase_rank) AND sponsor_class = 'INDUSTRY'
+        GROUP BY sponsor ORDER BY 2 DESC LIMIT %s""", (limit,))
+
+
+def sponsor_pipeline(name):
+    """Every medicine a sponsor is testing in active Phase 1-3 trials, furthest along first."""
+    trials = db.query("""
+        SELECT t.nct_id, t.title, t.acronym, t.status, status_label(t.status) AS status_label, t.phase_rank,
+               phase_label(t.phase_rank) AS phase_name, t.interventions, t.categories, t.modality, t.enrollment,
+               t.primary_completion_date, t.sponsor_class,
+               coalesce((SELECT array_agg(c.term ORDER BY c.term) FROM trial_conditions c WHERE c.nct_id = t.nct_id
+                          AND NOT (c.term = ANY(excluded_terms()))), '{}') AS terms
+        FROM trials t
+        WHERE t.sponsor = %s AND is_active(t.status) AND in_scope('pipeline', t.study_type, t.phase_rank)
+        ORDER BY t.phase_rank DESC, t.primary_completion_date NULLS LAST""", (name,))
+    if not trials:
+        return None
+    programs = {}
+    for t in trials:
+        drug = program_name(t["interventions"]) or (t["acronym"] or t["title"])[:60]
+        key = drug.lower()
+        p = programs.setdefault(key, {"name": drug, "phase_rank": 0, "trials": [], "terms": {}, "areas": {},
+                                      "modalities": {}, "patients": 0})
+        p["phase_rank"] = max(p["phase_rank"], float(t["phase_rank"]))
+        p["trials"].append({k: t[k] for k in ("nct_id", "title", "acronym", "status_label", "phase_name",
+                                               "enrollment", "primary_completion_date")})
+        p["patients"] += t["enrollment"] or 0
+        for term in t["terms"] or []:
+            p["terms"][term] = p["terms"].get(term, 0) + 1
+        area = (t["categories"] or ["Other"])[0]
+        p["areas"][area] = p["areas"].get(area, 0) + 1
+        p["modalities"][t["modality"]] = p["modalities"].get(t["modality"], 0) + 1
+    out = []
+    for p in programs.values():
+        terms = sorted(p["terms"].items(), key=lambda kv: (-kv[1], kv[0]))
+        if len(terms) > 1:      # "Neoplasms" (cancer, type not given) says little next to named cancers
+            terms = [kv for kv in terms if kv[0] != "Neoplasms"]
+        out.append({"name": p["name"], "phase_rank": p["phase_rank"], "phase_name": PHASE_NAMES.get(p["phase_rank"]),
+                    "count": len(p["trials"]), "patients": p["patients"],
+                    "conditions": [k for k, _ in terms[:3]], "more_conditions": max(0, len(terms) - 3),
+                    "area": max(p["areas"].items(), key=lambda kv: kv[1])[0],
+                    "modality": max(p["modalities"].items(), key=lambda kv: kv[1])[0],
+                    "trials": p["trials"]})
+    out.sort(key=lambda p: (-p["phase_rank"], -p["count"], p["name"].lower()))
+    areas, mods, phases = {}, {}, {}
+    for t in trials:
+        a = (t["categories"] or ["Other"])[0]
+        areas[a] = areas.get(a, 0) + 1
+        mods[t["modality"]] = mods.get(t["modality"], 0) + 1
+        ph = PHASE_NAMES.get(float(t["phase_rank"]))
+        phases[ph] = phases.get(ph, 0) + 1
+    return {
+        "sponsor": name, "sponsor_class": trials[0]["sponsor_class"], "trials": len(trials),
+        "programs_count": len(out), "late_programs": sum(1 for p in out if p["phase_rank"] >= 2.5),
+        "patients": sum(t["enrollment"] or 0 for t in trials),
+        "programs": out[:40],
+        "areas": sorted(({"area": k, "trials": v} for k, v in areas.items()), key=lambda r: -r["trials"]),
+        "modalities": sorted(({"modality": k, "trials": v} for k, v in mods.items()), key=lambda r: -r["trials"]),
+        "phases": [{"phase": ph, "trials": phases.get(ph, 0)} for ph in PHASE_NAMES.values()],
+    }
+
+
+PHASE_NAMES = {0.5: "Early Phase 1", 1.0: "Phase 1", 1.5: "Phase 1/2", 2.0: "Phase 2", 2.5: "Phase 2/3", 3.0: "Phase 3"}
+
+
 def _admin_ok():
     return bool(config.ADMIN_TOKEN) and session.get("admin") is True
 
 
 def create_app():
     app = Flask(__name__)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)   # behind Caddy: keep https in links
     app.json = JSONProvider(app)
     app.secret_key = (config.ADMIN_TOKEN or "dev-only-not-secret") + "-session"
 
@@ -290,6 +387,17 @@ def create_app():
         if not data:
             abort(404)
         return jsonify(data)
+
+    @app.get("/api/sponsors")
+    def api_sponsors():
+        q = (request.args.get("q") or "").strip()[:80]
+        return jsonify(sponsor_search(q) if len(q) >= 2 else top_sponsors())
+
+    @app.get("/api/sponsor")
+    def api_sponsor():
+        name = (request.args.get("name") or "").strip()[:200]
+        data = sponsor_pipeline(name) if name else None
+        return jsonify(data) if data else abort(404)
 
     @app.get("/health")
     def health():

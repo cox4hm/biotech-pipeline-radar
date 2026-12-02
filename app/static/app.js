@@ -338,7 +338,7 @@ function renderDisease(d) {
       </div></section>
     <section class="d-sec"><h3>${d.scope === "all" ? "Active studies by phase and type" : "Active trials at each phase"}</h3><div class="hbars" id="d-phases"></div></section>
     ${filtered ? "" : `<section class="d-sec"><h3>Kinds of treatment being tested</h3><div class="hbars" id="d-mods"></div></section>`}
-    <section class="d-sec"><h3>Who's running the trials</h3><div class="hbars" id="d-sponsors"></div></section>
+    <section class="d-sec"><h3>Who's running the trials</h3><p class="note">Select one to see its whole pipeline.</p><div class="hbars" id="d-sponsors"></div></section>
     <section class="d-sec"><h3>Closest to patients</h3>
       <p class="note">Late-stage trials still underway, soonest expected results first. "Overdue" means the
         expected date passed and the record hasn't been updated.</p><div id="d-finish"></div></section>
@@ -359,8 +359,8 @@ function renderDisease(d) {
     onClick: (k) => { setModality(k); openDisease(d.mesh_id); }, empty: "No active trials.",
   });
   Viz.hbars($("d-sponsors"), d.sponsors.map((s) => ({
-    label: s.sponsor, value: s.trials, note: s.late ? `${s.late} late-stage` : "",
-  })), { empty: "No active trials." });
+    key: s.sponsor, label: s.sponsor, value: s.trials, note: s.late ? `${s.late} late-stage` : "",
+  })), { empty: "No active trials.", onClick: (name) => { closeDisease(); Pipelines.show(name, true); } });
   Viz.hbars($("d-outcomes"), d.outcomes.map((o) => ({ label: o.outcome, value: o.trials })),
     { alt: true, empty: "No trials ended in the last three years." });
 

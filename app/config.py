@@ -15,5 +15,5 @@ LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 # full download of every study follows right after. Handy for anyone trying the project out.
 QUICK_START = os.environ.get("QUICK_START", "1") not in ("0", "false", "no", "")
 # Optional: link to your portfolio site, shown in the page footer
-PORTFOLIO_URL = os.environ.get("PORTFOLIO_URL", "")
-SOURCE_URL = os.environ.get("SOURCE_URL", "")      # e.g. https://github.com/you/biotech-pipeline-radar
+PORTFOLIO_URL = os.environ.get("PORTFOLIO_URL", "https://cox4hm.github.io/")
+SOURCE_URL = os.environ.get("SOURCE_URL", "https://github.com/cox4hm/biotech-pipeline-radar")      # e.g. https://github.com/you/biotech-pipeline-radar

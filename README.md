@@ -7,7 +7,7 @@
 A live dashboard built on every active study on ClinicalTrials.gov plus FDA drug-shortage and recall data,
 refreshed automatically every day and written so that anyone, not just scientists, can follow it.
 
-**Live demo:** _add your link here_
+**Live demo:** https://biotech-radar-cox4hm.northcentralus.cloudapp.azure.com
 
 ![The Biotech Pipeline Radar: a ranked heat map of the 50 diseases with the most active trials](docs/screenshot.png)
 
@@ -19,6 +19,10 @@ refreshed automatically every day and written so that anyone, not just scientist
   device, surgery and behavioral trials) and *Every study* (adds observational studies).
 - **Filters** by area of medicine and by kind of treatment: gene therapy, gene editing, cell therapy, RNA
   medicines, antibodies, vaccines, small-molecule drugs.
+- **Company pipelines:** pick any drug company (or search any sponsor) to see every medicine it's testing in
+  active Phase 1 to 3 trials, drawn as an investor-style pipeline chart: one bar per medicine reaching its furthest
+  phase, colored by area of medicine, with the diseases it targets. Open a medicine to see its trials. A disease's
+  list of sponsors links straight to each one's pipeline.
 - **Disease profiles:** phase mix, treatment types, top sponsors, the late-stage trials closest to an FDA
   decision, new trials, how recent trials ended, and related diseases.
 - **A page for every trial**, written for patients and families:

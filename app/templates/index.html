@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Biotech Pipeline Radar">
+  <meta property="og:description" content="Where new medicines are being tested right now: the 50 diseases with the most clinical trials, what's closest to approval, and FDA drug shortages and recalls. Updated daily from public data.">
+  <meta property="og:image" content="{{ url_for('static', filename='og.png', _external=True) }}">
+  <meta property="og:url" content="{{ request.url_root }}">
+  <meta name="twitter:card" content="summary_large_image">
   <title>Biotech Pipeline Radar</title>
   <meta name="description" content="Where new medicines are being tested right now: the 50 diseases with the most clinical trials, what's closest to approval, and FDA drug shortages and recalls. Updated daily from public data.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%230b6e4f%22/%3E%3Crect x=%223%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22%23b7d3f6%22/%3E%3Crect x=%226.8%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22%235598e7%22/%3E%3Crect x=%2210.6%22 y=%224%22 width=%222.4%22 height=%228%22 rx=%221%22 fill=%22white%22/%3E%3C/svg%3E">
@@ -18,6 +24,7 @@
   <a class="wordmark" href="/">Biotech Pipeline Radar</a>
   <nav aria-label="Sections">
     <a href="#explorer">Diseases</a>
+    <a href="#pipelines">Company pipelines</a>
     <a href="#treatments">Treatment types</a>
     <a href="#supply">Medicine supply</a>
     <a href="#changes">What changed</a>
@@ -88,6 +95,40 @@
     </div>
     <div class="heat-key" aria-hidden="true">
       <span>Fewer trials</span><span class="ramp" id="ramp"></span><span>More trials</span>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ company pipelines -->
+  <section id="pipelines" class="explorer pipelines" aria-labelledby="pl-title">
+    <div class="explorer-top">
+      <div class="explorer-head">
+        <h2 id="pl-title">Company pipelines</h2>
+        <p>Pick a drug company to see every new medicine it's testing in people, how far along each one is, and
+          which diseases it targets. It's the pipeline chart from an investor presentation, built from the
+          company's own trial records.</p>
+      </div>
+      <div class="search">
+        <label for="pl-search" class="visually-hidden">Find a company or research sponsor</label>
+        <input id="pl-search" type="search" placeholder="Find any company or sponsor" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-controls="pl-results">
+        <ul id="pl-results" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <div class="chips" id="pl-chips" role="group" aria-label="Companies with the most active trials"></div>
+    <div id="pl-out" aria-live="polite">
+      <div class="pl-head" id="pl-head"></div>
+      <div class="pl-grid">
+        <div class="pl-main">
+          <div class="pl-axis" aria-hidden="true"><span class="pl-axis-name">Medicine and what it treats</span><span class="pl-axis-ph"><span>Phase 1</span><span>Phase 2</span><span>Phase 3</span></span><span class="pl-axis-n">Trials</span></div>
+          <ol class="pl-rows" id="pl-rows"></ol>
+          <button type="button" class="btn quiet" id="pl-more" hidden></button>
+        </div>
+        <aside class="pl-side">
+          <h3>Areas of medicine</h3><div class="hbars" id="pl-areas"></div>
+          <h3>Kinds of treatment</h3><div class="hbars" id="pl-mods"></div>
+          <h3>Trials at each phase</h3><div class="hbars" id="pl-phases"></div>
+        </aside>
+      </div>
     </div>
   </section>
 
@@ -179,6 +220,15 @@
       <p><strong>Shortages and recalls</strong> come from <a href="https://open.fda.gov">openFDA</a>. Trial records
         are written by sponsors and are sometimes out of date. This is an educational project, not medical advice.</p>
       <p class="note" id="run-info"></p>
+      <div class="howbuilt" aria-labelledby="built-h">
+        <h3 id="built-h">How it's built</h3>
+        <ol>
+        <li><b>Download</b><span>A daily job reads every active study from the ClinicalTrials.gov API and the FDA's shortage and recall data from openFDA.</span></li>
+        <li><b>Store</b><span>PostgreSQL holds the trials with their diseases and phases. Triggers log notable changes, like a move to Phase 3 or posted results.</span></li>
+        <li><b>Serve</b><span>A Flask API ranks diseases, builds company pipelines and opens any trial in plain English, reading the full record on demand.</span></li>
+        <li><b>Draw</b><span>Hand-built charts in plain JavaScript, no framework. It runs in Docker on a small Azure server, with HTTPS from Caddy.</span></li>
+        </ol>
+      </div>
     </div>
   </section>
 </main>
@@ -203,5 +253,6 @@
 <script src="{{ url_for('static', filename='story.js') }}"></script>
 <script src="{{ url_for('static', filename='trials.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='pipelines.js') }}"></script>
 </body>
 </html>
