@@ -306,10 +306,13 @@ biotech-pipeline-radar/
 ## About
 
 Built by **Harper Cox**, Integrated Science and Technology (biotechnology concentration), James Madison University.
-One of a series of public-data dashboards; see also the Defense Contract Tracker and the Credit Stress Tracker.
+One of a series of public-data dashboards; see also the
+[Defense Contract Tracker](https://github.com/cox4hm/defense-contract-tracker) and the
+[Credit Stress Tracker](https://github.com/cox4hm/credit-stress-tracker).
 
-- LinkedIn: _add your link_
-- Email: _add your email_
+- Portfolio: [cox4hm.github.io](https://cox4hm.github.io)
+- LinkedIn: [linkedin.com/in/harper-cox-41a78b327](https://www.linkedin.com/in/harper-cox-41a78b327/)
+- Email: [harpercox@icloud.com](mailto:harpercox@icloud.com)
 
 Data: [ClinicalTrials.gov](https://clinicaltrials.gov) (U.S. National Library of Medicine) and
 [openFDA](https://open.fda.gov). This is an educational project, not medical advice. Code released under the MIT License.
