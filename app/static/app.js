@@ -533,9 +533,86 @@ function eventHTML(e) {
 }
 
 /* ------------------------------------------------------------ start */
+/* ------------------------------------------------------------ how it works */
+const PIPES = {
+  daily: [
+    { name: "Public data", tag: "ClinicalTrials.gov, openFDA",
+      what: "ClinicalTrials.gov, run by the National Library of Medicine, lists every registered study. openFDA publishes drug shortages and recalls. Both are free public APIs.",
+      tech: "Public REST APIs" },
+    { name: "Morning download", tag: "Every day",
+      what: "A scheduler reads every active study, plus studies that ended in the last few years, and the FDA's shortage and recall lists. If the server was off at the scheduled time, it catches up as soon as it's back.",
+      tech: "Python, requests",
+      fact: (o) => o && o.last_run ? `Last run finished ${shortDate(o.last_run.finished_at || o.last_run.started_at)} and wrote ${num(o.last_run.rows_written)} records.` : "" },
+    { name: "Database", tag: "Keeps everything",
+      what: "PostgreSQL stores each study with its phase, sponsor and diseases. Every disease is placed in an area of medicine using the National Library of Medicine's disease hierarchy. Triggers log notable moves, like a trial advancing to Phase 3, which feed \"What changed.\"",
+      tech: "PostgreSQL: triggers, views",
+      fact: (o) => o && o.headline && o.headline.all_active ? `Holding ${num(o.headline.all_active)} active studies across ${num(o.headline.diseases)} diseases.` : "" },
+    { name: "API", tag: "Answers the page",
+      what: "A small web app ranks diseases, builds company pipelines and answers searches, each with its own request, so the page fills in piece by piece.",
+      tech: "Flask and gunicorn in Docker, on an Azure server, with HTTPS from Caddy" },
+    { name: "This page", tag: "What you see",
+      what: "The heat strips, pipeline charts and bar lists are drawn with hand-written code, with no chart library or framework.",
+      tech: "JavaScript, HTML and SVG" },
+  ],
+  live: [
+    { name: "You open a trial", tag: "From any list",
+      what: "You select a trial from a disease, a company pipeline or a search. The morning download keeps only the fields the rankings need, so the full record is fetched now.",
+      tech: "JavaScript" },
+    { name: "API", tag: "Checks first",
+      what: "If someone opened this trial in the last three days and its record hasn't changed since, the saved copy comes back right away.",
+      tech: "Flask" },
+    { name: "Full record", tag: "Live from ClinicalTrials.gov",
+      what: "Otherwise it downloads the trial's full record: who can join, where it runs, how it's designed and any posted results. Approved drugs also get the FDA's own label, explaining how they work.",
+      tech: "ClinicalTrials.gov and openFDA APIs" },
+    { name: "Plain English", tag: "Explains the results",
+      what: "Posted results are turned into sentences by fixed rules: what was measured, what each group got, and whether the difference passed the trial's own statistical test. No guessing and no AI. If the record can't support a conclusion, the page says so.",
+      tech: "Python, tested on saved trial records" },
+    { name: "Saved and shown", tag: "Back to you",
+      what: "The result is saved for the next visitor and shown as a trial page you can link to.",
+      tech: "PostgreSQL (JSON)" },
+  ],
+};
+
+const HOW = { route: "daily", pick: 0, wired: false, o: null };
+function renderHow(o) {
+  const pipe = $("pipe"), detail = $("pipe-detail");
+  if (!pipe) return;
+  if (o) HOW.o = o;
+  const steps = PIPES[HOW.route];
+  pipe.dataset.route = HOW.route;
+  pipe.replaceChildren(...steps.map((s, i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "pipe-step"; b.setAttribute("aria-pressed", String(i === HOW.pick));
+    b.innerHTML = `<span class="pipe-n">${i + 1}</span><b>${esc(s.name)}</b><small>${esc(s.tag)}</small>`;
+    b.addEventListener("click", () => { HOW.pick = i; renderHow(); pipe.querySelectorAll("button")[i].focus(); });
+    li.appendChild(b);
+    return li;
+  }));
+  const s = steps[HOW.pick];
+  const fact = s.fact ? s.fact(HOW.o) : "";
+  detail.innerHTML = `<h3>${HOW.pick + 1}. ${esc(s.name)}</h3><p>${esc(s.what)}</p>` +
+    (fact ? `<p class="pipe-fact">${esc(fact)}</p>` : "") +
+    `<p class="note"><b>Built with:</b> ${esc(s.tech)}</p>`;
+  if (!HOW.wired) {
+    HOW.wired = true;
+    $("how-route").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      HOW.route = b.dataset.v; HOW.pick = 0;
+      $("how-route").querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+      renderHow();
+    }));
+  }
+  const h = HOW.o && HOW.o.headline, r = HOW.o && HOW.o.last_run;
+  if (h && h.all_active && r) {
+    $("stand-now").textContent = `Live, updating every morning from ClinicalTrials.gov and openFDA: ${num(h.all_active)} ` +
+      `active studies as of ${shortDate(r.finished_at || r.started_at)}. Any trial opens as a plain-English page.`;
+  }
+}
+
 async function main() {
   const want = readHash();
   Story.init();
+  renderHow(null);
   initSearch();
   document.querySelectorAll("#metric-seg button").forEach((b) => b.addEventListener("click", () => {
     state.metric = b.dataset.metric;
@@ -581,6 +658,7 @@ async function main() {
   }
   if (![...sel.options].some((o) => o.value === state.modality)) state.modality = "All";
   renderHeadline(state.overview);
+  renderHow(state.overview);
   renderSupply(state.overview);
   $("events").innerHTML = state.overview.events.length ? state.overview.events.map(eventHTML).join("")
     : `<li class="note">Nothing yet. Changes appear here from the second daily update on.</li>`;

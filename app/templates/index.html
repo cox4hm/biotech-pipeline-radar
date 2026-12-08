@@ -28,11 +28,26 @@
     <a href="#treatments">Treatment types</a>
     <a href="#supply">Medicine supply</a>
     <a href="#changes">What changed</a>
-    <a href="#story">How it works</a>
+    <a href="#story">Lab to pharmacy</a>
+    <a href="#how">How it works</a>
   </nav>
 </header>
 
 <main>
+  <div class="why">
+    <p class="why-problem">A new medicine spends years in clinical trials before it reaches patients, and the public record
+      of that testing is hundreds of thousands of study listings written for researchers. This radar reads every active
+      study each morning and answers three questions.</p>
+    <ul class="why-q">
+      <li><a href="#explorer"><b>Where are new medicines being tested?</b><span>The 50 diseases with the most trials,
+        by phase.</span></a></li>
+      <li><a href="#pipelines"><b>What is a company testing?</b><span>Any drug company's pipeline, and how close each
+        medicine is to approval.</span></a></li>
+      <li><a href="#supply"><b>Is anything running short?</b><span>FDA drug shortages, and recalls by month.</span></a></li>
+    </ul>
+    <p class="why-more"><a href="#how">How it works, how it has changed, and where it stands</a></p>
+  </div>
+
   <section class="hero" aria-live="polite">
     <h1 id="headline">Loading the latest clinical trials…</h1>
     <p class="hero-sub" id="headline-sub"></p>
@@ -202,6 +217,61 @@
     </div>
   </section>
 
+  <!-- ------------------------------------------------------------ how it works -->
+  <section id="how" class="band how">
+    <div class="band-label">
+      <h2>How it works</h2>
+      <p>Two paths feed this page: a download every morning, and live lookups when you open a trial. Pick a path,
+        then pick a step to see what it does.</p>
+    </div>
+    <div class="band-body">
+      <div class="seg" role="radiogroup" aria-label="Which path" id="how-route">
+        <button type="button" role="radio" data-v="daily" aria-checked="true">Every morning</button>
+        <button type="button" role="radio" data-v="live" aria-checked="false">When you open a trial</button>
+      </div>
+      <ol class="pipe" id="pipe"></ol>
+      <div class="pipe-detail" id="pipe-detail" aria-live="polite"></div>
+
+      <div class="how-cols">
+        <div>
+          <h3>How it evolved</h3>
+          <ol class="evo">
+            <li><time datetime="2026-11-19">Nov 19, 2026</time>
+              <b>First version: diseases and medicine supply</b>
+              <span>The 50 diseases with the most trials, shown phase by phase, plus FDA shortages, recalls and a feed of
+                what changed. Diseases are grouped into areas of medicine using the National Library of Medicine's own
+                disease hierarchy, so "breast cancer" and "Breast Neoplasms" count as one.</span></li>
+            <li><time datetime="2026-11-30">Nov 30, 2026</time>
+              <b>Trial pages in plain English</b>
+              <span>Open any trial to see who can join, where it runs and what it found. Posted results are turned into
+                sentences by fixed rules, not guesses, because a results table is hard to read if you aren't a scientist.</span></li>
+            <li><time datetime="2026-12-01">Dec 1, 2026</time>
+              <b>Added company pipelines</b>
+              <span>Pick any drug company to see every medicine it's testing and how far along each one is. The rankings
+                answered "which diseases," but investors and salespeople usually start with a company.</span></li>
+            <li><time datetime="2026-12">Dec 2026</time>
+              <b>Went live on the web</b>
+              <span>Moved from my laptop to a server on Azure with HTTPS, updating itself every morning.</span></li>
+          </ol>
+        </div>
+        <div>
+          <h3>Where it stands</h3>
+          <dl class="stand">
+            <dt>Working now</dt>
+            <dd id="stand-now">Live, updating every morning from ClinicalTrials.gov and openFDA.</dd>
+            <dt>Known limits</dt>
+            <dd>Trial records are written by sponsors and are sometimes out of date. Treatment types are sorted from
+              drug names, so an unusual name can land in the wrong group. A company's pipeline groups its trials by
+              medicine name, so one drug listed under two names shows up twice.</dd>
+            <dt>Next</dt>
+            <dd>Alerts when a medicine you follow moves to a new phase, and lower-cost hosting before my student cloud
+              credit runs out.</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ------------------------------------------------------------ about -->
   <section id="about" class="band">
     <div class="band-label"><h2>About the data</h2></div>
@@ -220,15 +290,6 @@
       <p><strong>Shortages and recalls</strong> come from <a href="https://open.fda.gov">openFDA</a>. Trial records
         are written by sponsors and are sometimes out of date. This is an educational project, not medical advice.</p>
       <p class="note" id="run-info"></p>
-      <div class="howbuilt" aria-labelledby="built-h">
-        <h3 id="built-h">How it's built</h3>
-        <ol>
-        <li><b>Download</b><span>A daily job reads every active study from the ClinicalTrials.gov API and the FDA's shortage and recall data from openFDA.</span></li>
-        <li><b>Store</b><span>PostgreSQL holds the trials with their diseases and phases. Triggers log notable changes, like a move to Phase 3 or posted results.</span></li>
-        <li><b>Serve</b><span>A Flask API ranks diseases, builds company pipelines and opens any trial in plain English, reading the full record on demand.</span></li>
-        <li><b>Draw</b><span>Hand-built charts in plain JavaScript, no framework. It runs in Docker on a small Azure server, with HTTPS from Caddy.</span></li>
-        </ol>
-      </div>
     </div>
   </section>
 </main>
